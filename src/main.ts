@@ -1,5 +1,6 @@
 import './style.css';
 import { WorkerManager } from './core/workerManager';
+import { registerSW } from 'virtual:pwa-register';
 
 // Entry point and state wiring (Phase 0).
 // Format routing happens in the worker; parsing arrives in later phases.
@@ -112,3 +113,9 @@ function main(): void {
 }
 
 main();
+
+// The service worker is only registered in production builds
+// (import.meta.env.PROD is false in `vite dev`, so dev stays SW-free).
+if (import.meta.env.PROD) {
+  registerSW({ immediate: true });
+}
