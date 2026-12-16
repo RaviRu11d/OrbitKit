@@ -11,3 +11,5 @@
 - Never invent library APIs. Read the README or type definitions in node_modules first.
 - Keep each file under 300 lines. Use targeted edits, not whole-file rewrites.
 - Finish each task by running the tests, listing what is done and what is not, then stop.
+- When a test fails with a ReferenceError or a type error, run `npm run build` (tsc) first and read its output before investigating anything else.
+- Put any scratch or debug files in /tmp or a folder named scratch/ and delete them when the task ends. Never leave them in src/ or tests/.

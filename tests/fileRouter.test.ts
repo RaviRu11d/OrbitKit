@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vitest";
+import { sniffFormat } from "../src/core/fileRouter";
+
+const enc = new TextEncoder();
+
+/** Concatenate byte sources into one Uint8Array. */
+function bytes(...parts: Array<ArrayLike<number>>): Uint8Array {
+  let total = 0;
+  for (const p of parts) total += p.length;
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const p of parts) {
+    out.set(p, off);
+    off += p.length;
+  }
+  return out;
+}
+
+const ascii = (s: string): Uint8Array => enc.encode(s);
+
+/** Deterministic pseudo-random bytes (LCG), masked to 0x7f so they can never
+ *  accidentally look like a magic-byte prefix. */
+function randomBytes(count: number, seed = 42): Uint8Array {
+  const out = new Uint8Array(count);
+  let state = seed >>> 0;
+  for (let i = 0; i < count; i++) {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    out[i] = (state >>> 16) & 0x7f;
+  }
+  return out;
+}
+
+describe("sniffFormat", () => {
+  it("returns UNKNOWN for empty input", () => {
+    const r = sniffFormat(new Uint8Array(0), "mystery.bin");
+    expect(r.format).toBe("UNKNOWN");
+    expect(r.reason.length).toBeGreaterThan(0);
+  });
+
+  it("detects FITS via 'SIMPLE  ='", () => {
+    const head = ascii("SIMPLE  =                    T / standard FITS card");
+    expect(sniffFormat(head, "image.fits").format).toBe("FITS");
+  });
+
+  it("detects HDF5 via \\x89HDF magic (covers NetCDF-4)", () => {
+    const head = bytes(
+      [0x89, 0x48, 0x44, 0x46],
+      [0x0d, 0x0a, 0x1a, 0x0a],
+      [1, 2, 3, 4],
+    );
+    expect(sniffFormat(head, "data.h5").format).toBe("HDF5");
+  });
+
+  it("detects NETCDF3 via CDF\\x01 and CDF\\x02", () => {
+    for (const versionByte of [0x01, 0x02]) {
+      const head = bytes([0x43, 0x44, 0x46], [versionByte], ascii(" rest of header"));
+      expect(sniffFormat(head, "old.nc").format).toBe("NETCDF3");
+    }
+    // "CDF" followed by anything else is not NetCDF-3.
+    expect(sniffFormat(bytes([0x43, 0x44, 0x46], [0x00]), "x.nc").format).toBe("UNKNOWN");
+  });
+
+  it("detects GEOTIFF classic and BigTIFF signatures", () => {
+    const magics = [
+      [0x49, 0x49, 0x2a, 0x00], // II*\0  (little endian)
+      [0x4d, 0x4d, 0x00, 0x2a], // MM\0*  (big endian)
+      [0x49, 0x49, 0x2b, 0x00], // II+\0  (BigTIFF LE)
+      [0x4d, 0x4d, 0x00, 0x2b], // MM\0+  (BigTIFF BE)
+    ];
+    for (const magic of magics) {
+      const head = bytes(magic, [0x2a, 0x00, 0x00, 0x00]);
+      expect(sniffFormat(head, "raster.tiff").format).toBe("GEOTIFF");
+    }
+  });
+
+  it("detects GZIP via 0x1f 0x8b", () => {
+    const head = bytes([0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00]);
+    expect(sniffFormat(head, "table.fits.gz").format).toBe("GZIP");
+  });
+
+  it("detects ECSV from the first line '# %ECSV'", () => {
+    const head = ascii("# %ECSV 1.0\n# separator=,\na b\n1 2\n");
+    // ECSV wins over the .csv extension tiebreaker.
+    expect(sniffFormat(head, "table.csv").format).toBe("ECSV");
+  });
+
+  it("does not treat '# something else' as ECSV", () => {
+    const head = ascii("# just a comment\n1,2,3\n");
+    // Not ECSV (the '# ' prefix alone is not the '# %ECSV' marker). The .txt
+    // extension tiebreaker then classifies the text head as CSV.
+    expect(sniffFormat(head, "notes.txt").format).toBe("CSV");
+  });
+
+  it("detects VOTABLE anywhere in head, case-insensitive", () => {
+    const withDecl = ascii(
+      '<?xml version="1.0"?>\n<!-- note -->\n<VOTABLE version="1.1"></VOTABLE>',
+    );
+    expect(sniffFormat(withDecl, "q.xml").format).toBe("VOTABLE");
+
+    const lowercase = ascii("<votable>...</votable>");
+    expect(sniffFormat(lowercase, "q.xml").format).toBe("VOTABLE");
+  });
+
+  it("detects CSV/TSV/TXT by extension when head is text", () => {
+    const text = ascii("a,b,c\n1,2,3\n4,5,6\n");
+    expect(sniffFormat(text, "data.csv").format).toBe("CSV");
+    expect(sniffFormat(text, "data.tsv").format).toBe("CSV");
+    expect(sniffFormat(text, "data.txt").format).toBe("CSV");
+  });
+
+  it("does not treat binary as CSV even with a .csv name", () => {
+    const binary = bytes(ascii("a,b"), [0x00], ascii("c"));
+    expect(sniffFormat(binary, "data.csv").format).toBe("UNKNOWN");
+  });
+
+  it("returns UNKNOWN for random bytes", () => {
+    const r = sniffFormat(randomBytes(256), "blob.dat");
+    expect(r.format).toBe("UNKNOWN");
+    expect(r.reason.length).toBeGreaterThan(0);
+  });
+
+  it("returns UNKNOWN for a .xml file that is not VOTable", () => {
+    const xml = ascii(
+      '<?xml version="1.0" encoding="UTF-8"?>\n<catalog><star id="1"/></catalog>',
+    );
+    expect(sniffFormat(xml, "catalog.xml").format).toBe("UNKNOWN");
+  });
+});
