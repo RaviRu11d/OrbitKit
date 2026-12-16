@@ -1,0 +1,13 @@
+# Project: local-first space/satellite data viewer
+- Browser only: no backend, no uploads, works offline.
+- Vite + TypeScript (strict). No UI framework. Minimal CSS, colors as CSS variables.
+- All parsing in Web Workers; transfer typed arrays as Transferables.
+- Follow docs/01-data-contract.md exactly. Keep native dtypes. Never load whole big files.
+- Work on ONE task at a time. Never start later phases.
+- Read only the docs files named in the task.
+- Write Vitest tests with tiny fixtures for every parser or utility.
+- Do not install a library without telling me its name and why.
+- If tests still fail after 3 fix attempts, stop and report the failing test and error.
+- Never invent library APIs. Read the README or type definitions in node_modules first.
+- Keep each file under 300 lines. Use targeted edits, not whole-file rewrites.
+- Finish each task by running the tests, listing what is done and what is not, then stop.

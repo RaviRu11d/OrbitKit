@@ -1,0 +1,51 @@
+:root {
+  --bg: #f4f5f7;
+  --pane-bg: #ffffff;
+  --border: #d0d4da;
+  --text: #1c1e21;
+  --text-muted: #6b7280;
+  --accent: #2563eb;
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+}
+
+/* Three panes: file tree | viewer | metadata */
+#app {
+  display: grid;
+  grid-template-columns: 260px 1fr 320px;
+  height: 100vh;
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--pane-bg);
+}
+
+#tree-pane { border-right: 1px solid var(--border); }
+#metadata-pane { border-left: 1px solid var(--border); }
+
+.pane-title {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+}
+
+.pane-body { flex: 1; overflow: auto; padding: 12px; }
+
+.placeholder { color: var(--text-muted); }

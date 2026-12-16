@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang=en>
+  <head>
+    <meta charset=UTF-8 />
+    <meta name=viewport content='width=device-width, initial-scale=1.0' />
+    <title>SpaceViewer</title>
+    <link rel=stylesheet href=/src/style.css />
+  </head>
+  <body>
+    <div id=app>
+      <aside id=tree-pane class=pane>
+        <h2 class=pane-title>Files</h2>
+        <div id=file-tree class=pane-body>
+          <p class=placeholder>Drop a file to browse its structure.</p>
+        </div>
+      </aside>
+      <main id=viewer-pane class=pane>
+        <h2 class=pane-title>Viewer</h2>
+        <div id=viewer class=pane-body>
+          <p class=placeholder>No data loaded.</p>
+        </div>
+      </main>
+      <aside id=metadata-pane class=pane>
+        <h2 class=pane-title>Metadata</h2>
+        <div id=metadata class=pane-body>
+          <p class=placeholder>Select a node to see its metadata.</p>
+        </div>
+      </aside>
+    </div>
+    <script type=module src=/src/main.ts></script>
+  </body>
+</html>
