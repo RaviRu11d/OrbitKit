@@ -5,6 +5,7 @@
     <meta name=viewport content='width=device-width, initial-scale=1.0' />
     <title>SpaceViewer</title>
     <link rel=stylesheet href=/src/style.css />
+    <link rel=icon href="data:,">
   </head>
   <body>
     <div id=app>
@@ -30,8 +31,9 @@
       </main>
       <aside id=metadata-pane class=pane>
         <h2 class=pane-title>Metadata</h2>
-        <div id=metadata class=pane-body>
-          <p class=placeholder>Select a node to see its metadata.</p>
+        <div id=file-info></div>
+        <div id=metadata-cards class=pane-body>
+          <p class=placeholder>Select an HDU to see its header cards.</p>
         </div>
       </aside>
     </div>

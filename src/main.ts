@@ -1,29 +1,76 @@
 import './style.css';
 import { WorkerManager } from './core/workerManager';
+import type { FormatInfo } from './core/workerManager';
+import type { HduSummary } from './parsers/fitsParser';
+import { renderHduList, renderHduSummary } from './viewers/treeSidebar';
+import { renderFileInfo, renderCards } from './viewers/metadataPanel';
 import { registerSW } from 'virtual:pwa-register';
 
-// Entry point and state wiring (Phase 0).
+// Entry point and state wiring.
 // Format routing happens in the worker; parsing arrives in later phases.
 
 const manager = new WorkerManager();
 
-function el<T extends HTMLElement>(id: string): T {
-  const node = document.getElementById(id);
-  if (!node) throw new Error(`Missing layout element #${id} in index.html`);
-  return node as T;
+// The HDU list currently shown (empty until a FITS file is loaded).
+let currentHdus: HduSummary[] = [];
+
+// Every DOM lookup happens once, here, at startup. Nothing else in this
+// file may call getElementById / querySelector.
+interface Layout {
+  errorBanner: HTMLElement;
+  errorMessage: HTMLElement;
+  errorDismiss: HTMLButtonElement;
+  filePicker: HTMLButtonElement;
+  fileInput: HTMLInputElement;
+  fileTree: HTMLElement;
+  viewer: HTMLElement;
+  fileInfo: HTMLElement;
+  metadataCards: HTMLElement;
 }
 
+function getElements(): Layout {
+  const ids: Record<keyof Layout, string> = {
+    errorBanner: 'error-banner',
+    errorMessage: 'error-message',
+    errorDismiss: 'error-dismiss',
+    filePicker: 'file-picker',
+    fileInput: 'file-input',
+    fileTree: 'file-tree',
+    viewer: 'viewer',
+    fileInfo: 'file-info',
+    metadataCards: 'metadata-cards',
+  };
+  const missing: string[] = [];
+  const layout = {} as Record<keyof Layout, HTMLElement>;
+  for (const key of Object.keys(ids) as Array<keyof Layout>) {
+    const node = document.getElementById(ids[key]);
+    if (node) {
+      layout[key] = node as HTMLElement;
+    } else {
+      missing.push(`#${ids[key]}`);
+    }
+  }
+  if (missing.length > 0) {
+    throw new Error(
+      `Missing layout element${missing.length > 1 ? 's' : ''} ${missing.join(', ')} in index.html`,
+    );
+  }
+  return layout as Layout;
+}
+
+const layout = getElements();
+
 function showError(message: string): void {
-  el('error-message').textContent = message;
-  el('error-banner').classList.remove('hidden');
+  layout.errorMessage.textContent = message;
+  layout.errorBanner.classList.remove('hidden');
 }
 
 function hideError(): void {
-  el('error-banner').classList.add('hidden');
+  layout.errorBanner.classList.add('hidden');
 }
 
 function showLoading(): void {
-  const viewer = el('viewer');
+  const viewer = layout.viewer;
   viewer.textContent = '';
   const p = document.createElement('p');
   p.className = 'loading';
@@ -31,65 +78,73 @@ function showLoading(): void {
   viewer.appendChild(p);
 }
 
-function formatSize(bytes: number): string {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  const text = unit === 0 ? String(value) : value.toFixed(1);
-  return `${text} ${units[unit]}`;
+function showViewerMessage(text: string): void {
+  const viewer = layout.viewer;
+  viewer.textContent = '';
+  const p = document.createElement('p');
+  p.textContent = text;
+  viewer.appendChild(p);
 }
 
-function showResult(info: {
-  format: string;
-  reason: string;
-  fileName: string;
-  fileSize: number;
-}): void {
-  const meta = el('metadata');
-  meta.textContent = '';
-  const add = (label: string, value: string): void => {
-    const row = document.createElement('div');
-    row.className = 'meta-row';
-    const key = document.createElement('span');
-    key.className = 'meta-key';
-    key.textContent = label;
-    const val = document.createElement('span');
-    val.textContent = value;
-    row.append(key, val);
-    meta.appendChild(row);
-  };
-  add('File name', info.fileName);
-  add('Size', formatSize(info.fileSize));
-  add('Format', info.format);
-  add('Reason', info.reason);
+// Clear the HDU list and header-cards panes before loading a new file.
+function clearHduViews(): void {
+  layout.fileTree.textContent = '';
+  layout.metadataCards.textContent = '';
+}
 
-  const viewer = el('viewer');
-  viewer.textContent = '';
-  const ok = document.createElement('p');
-  ok.textContent = 'File identified. Parsing arrives in a later phase.';
-  viewer.appendChild(ok);
+// Render the HDU at `index` as selected: list, cards, and center summary.
+function selectHdu(index: number): void {
+  const hdu = currentHdus[index];
+  renderHduList(layout.fileTree, currentHdus, index, selectHdu);
+  renderCards(layout.metadataCards, hdu);
+  renderHduSummary(layout.viewer, hdu);
+}
+
+function showResult(info: FormatInfo): void {
+  renderFileInfo(layout.fileInfo, info);
+
+  if (info.fitsError) {
+    showError(info.fitsError);
+    currentHdus = [];
+    showViewerMessage('File identified, but FITS parsing failed.');
+    return;
+  }
+
+  if (info.fits) {
+    currentHdus = info.fits.hdus;
+    if (currentHdus.length > 0) {
+      selectHdu(0);
+    } else {
+      showViewerMessage('No HDUs found in this file.');
+    }
+    return;
+  }
+
+  currentHdus = [];
+  if (info.reason.startsWith('gzip:')) {
+    showViewerMessage('Gzipped FITS is not supported yet.');
+    return;
+  }
+  showViewerMessage('File identified. Parsing arrives in a later phase.');
 }
 
 async function handleFile(file: File): Promise<void> {
   hideError();
   showLoading();
+  clearHduViews();
   try {
     const info = await manager.loadFile(file);
     showResult(info);
   } catch (err) {
-    el('viewer').textContent = '';
+    showViewerMessage('');
     const message = err instanceof Error ? err.message : String(err);
     if (message !== 'superseded') showError(message);
   }
 }
 
 function setupFilePicker(): void {
-  const input = el<HTMLInputElement>('file-input');
-  el('file-picker').addEventListener('click', () => input.click());
+  const input = layout.fileInput;
+  layout.filePicker.addEventListener('click', () => input.click());
   input.addEventListener('change', () => {
     const file = input.files?.[0];
     input.value = '';
@@ -107,7 +162,7 @@ function setupDragAndDrop(): void {
 }
 
 function main(): void {
-  el('error-dismiss').addEventListener('click', hideError);
+  layout.errorDismiss.addEventListener('click', hideError);
   setupFilePicker();
   setupDragAndDrop();
 }

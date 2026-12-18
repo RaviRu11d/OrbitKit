@@ -1,0 +1,99 @@
+import type { FormatInfo } from "../core/workerManager";
+import type { HduSummary } from "../parsers/fitsParser";
+
+function formatSize(bytes: number): string {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  const text = unit === 0 ? String(value) : value.toFixed(1);
+  return `${text} ${units[unit]}`;
+}
+
+/** File-level info block: name, size, format, detection reason. */
+export function renderFileInfo(
+  container: HTMLElement,
+  info: FormatInfo,
+): void {
+  container.textContent = "";
+  const add = (label: string, value: string): void => {
+    const row = document.createElement("div");
+    row.className = "meta-row";
+    const key = document.createElement("span");
+    key.className = "meta-key";
+    key.textContent = label;
+    const val = document.createElement("span");
+    val.className = "meta-value";
+    val.textContent = value;
+    row.append(key, val);
+    container.appendChild(row);
+  };
+  add("File name", info.fileName);
+  add("Size", formatSize(info.fileSize));
+  add("Format", info.format);
+  add("Reason", info.reason);
+}
+
+interface CardRow {
+  element: HTMLTableRowElement;
+  keyword: string;
+  value: string;
+}
+
+/**
+ * Renders the selected HDU's header cards as a Keyword/Value/Comment table
+ * with a filter input above it. The table is built once per HDU; filtering
+ * only toggles a "hidden" class on rows, never rebuilds the DOM.
+ */
+export function renderCards(container: HTMLElement, hdu: HduSummary): void {
+  container.textContent = "";
+
+  const filter = document.createElement("input");
+  filter.type = "search";
+  filter.className = "card-filter";
+  filter.placeholder = "Filter by keyword or value";
+  filter.setAttribute("aria-label", "Filter header cards");
+
+  const table = document.createElement("table");
+  table.className = "card-table";
+
+  const headRow = document.createElement("tr");
+  for (const label of ["Keyword", "Value", "Comment"]) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = label;
+    headRow.appendChild(th);
+  }
+  const thead = document.createElement("thead");
+  thead.appendChild(headRow);
+
+  const tbody = document.createElement("tbody");
+  const rows: CardRow[] = [];
+  for (const card of hdu.cards) {
+    const tr = document.createElement("tr");
+    for (const text of [card.key, card.value, card.comment]) {
+      const td = document.createElement("td");
+      td.textContent = text;
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+    rows.push({ element: tr, keyword: card.key, value: card.value });
+  }
+  table.append(thead, tbody);
+
+  filter.addEventListener("input", () => {
+    const query = filter.value.trim().toLowerCase();
+    for (const row of rows) {
+      const visible =
+        query === "" ||
+        row.keyword.toLowerCase().includes(query) ||
+        row.value.toLowerCase().includes(query);
+      row.element.classList.toggle("hidden", !visible);
+    }
+  });
+
+  container.append(filter, table);
+}
