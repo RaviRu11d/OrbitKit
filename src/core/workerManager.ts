@@ -4,11 +4,15 @@
  * worker whenever a new file is loaded.
  */
 
+import type { FitsSummary } from "../parsers/fitsParser";
+
 export interface FormatInfo {
   format: string;
   reason: string;
   fileName: string;
   fileSize: number;
+  fits?: FitsSummary;
+  fitsError?: string;
 }
 
 interface WorkerResponse {
