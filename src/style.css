@@ -195,9 +195,39 @@ body {
 .image-preview-container {
   display: flex;
   flex-direction: column;
+  gap: 8px;
   height: 100%;
   min-height: 0;
   overflow: hidden;
+}
+
+.image-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.image-control {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.image-toolbar select {
+  padding: 1px 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--pane-bg);
+  color: var(--text);
+  font: inherit;
 }
 
 .image-canvas {
@@ -213,7 +243,7 @@ body {
 
 .image-caption {
   flex: 0 0 auto;
-  margin: 8px 0 0;
+  margin: 0;
   color: var(--text-muted);
   font-size: 12px;
 }
