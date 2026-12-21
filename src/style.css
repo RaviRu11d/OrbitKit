@@ -190,3 +190,30 @@ body {
 }
 
 .card-table tr.hidden { display: none; }
+
+/* Rendered IMAGE HDU preview in the center viewer pane */
+.image-preview-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.image-canvas {
+  display: block;
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  background: var(--pane-bg);
+  border: 1px solid var(--border);
+}
+
+.image-caption {
+  flex: 0 0 auto;
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}

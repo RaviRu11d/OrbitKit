@@ -1,18 +1,11 @@
 import './style.css';
 import { WorkerManager } from './core/workerManager';
 import type { FormatInfo } from './core/workerManager';
-import type { HduSummary } from './parsers/fitsParser';
-import { renderHduList, renderHduSummary } from './viewers/treeSidebar';
-import { renderFileInfo, renderCards } from './viewers/metadataPanel';
+import { renderFileInfo } from './viewers/metadataPanel';
+import { createHduView } from './viewers/hduView';
 import { registerSW } from 'virtual:pwa-register';
 
-// Entry point and state wiring.
-// Format routing happens in the worker; parsing arrives in later phases.
-
 const manager = new WorkerManager();
-
-// The HDU list currently shown (empty until a FITS file is loaded).
-let currentHdus: HduSummary[] = [];
 
 // Every DOM lookup happens once, here, at startup. Nothing else in this
 // file may call getElementById / querySelector.
@@ -69,58 +62,46 @@ function hideError(): void {
   layout.errorBanner.classList.add('hidden');
 }
 
-function showLoading(): void {
-  const viewer = layout.viewer;
-  viewer.textContent = '';
+function showViewerMessage(text: string, className = ''): void {
+  layout.viewer.textContent = '';
   const p = document.createElement('p');
-  p.className = 'loading';
-  p.textContent = 'Loading...';
-  viewer.appendChild(p);
-}
-
-function showViewerMessage(text: string): void {
-  const viewer = layout.viewer;
-  viewer.textContent = '';
-  const p = document.createElement('p');
+  if (className !== '') {
+    p.className = className;
+  }
   p.textContent = text;
-  viewer.appendChild(p);
+  layout.viewer.appendChild(p);
 }
 
-// Clear the HDU list and header-cards panes before loading a new file.
-function clearHduViews(): void {
-  layout.fileTree.textContent = '';
-  layout.metadataCards.textContent = '';
-}
-
-// Render the HDU at `index` as selected: list, cards, and center summary.
-function selectHdu(index: number): void {
-  const hdu = currentHdus[index];
-  renderHduList(layout.fileTree, currentHdus, index, selectHdu);
-  renderCards(layout.metadataCards, hdu);
-  renderHduSummary(layout.viewer, hdu);
-}
+// HDU list, header cards, and the center pane are owned by hduView.
+const hduView = createHduView({
+  viewer: layout.viewer,
+  list: layout.fileTree,
+  cards: layout.metadataCards,
+  requestPreview: (index, maxDim) => manager.requestPreview(index, maxDim),
+  onError: showError,
+});
 
 function showResult(info: FormatInfo): void {
   renderFileInfo(layout.fileInfo, info);
 
   if (info.fitsError) {
     showError(info.fitsError);
-    currentHdus = [];
+    hduView.clear();
     showViewerMessage('File identified, but FITS parsing failed.');
     return;
   }
 
   if (info.fits) {
-    currentHdus = info.fits.hdus;
-    if (currentHdus.length > 0) {
-      selectHdu(0);
+    if (info.fits.hdus.length > 0) {
+      hduView.setHdus(info.fits.hdus);
     } else {
+      hduView.clear();
       showViewerMessage('No HDUs found in this file.');
     }
     return;
   }
 
-  currentHdus = [];
+  hduView.clear();
   if (info.reason.startsWith('gzip:')) {
     showViewerMessage('Gzipped FITS is not supported yet.');
     return;
@@ -129,16 +110,17 @@ function showResult(info: FormatInfo): void {
 }
 
 async function handleFile(file: File): Promise<void> {
-  hideError();
-  showLoading();
-  clearHduViews();
+  hduView.clear();
+  showViewerMessage('Loading...', 'loading');
   try {
     const info = await manager.loadFile(file);
     showResult(info);
   } catch (err) {
-    showViewerMessage('');
     const message = err instanceof Error ? err.message : String(err);
-    if (message !== 'superseded') showError(message);
+    if (message !== 'superseded') {
+      hduView.clear();
+      showError(message);
+    }
   }
 }
 
@@ -152,19 +134,9 @@ function setupFilePicker(): void {
   });
 }
 
-function setupDragAndDrop(): void {
-  document.addEventListener('dragover', (event) => event.preventDefault());
-  document.addEventListener('drop', (event) => {
-    event.preventDefault();
-    const file = event.dataTransfer?.files?.[0];
-    if (file) void handleFile(file);
-  });
-}
-
 function main(): void {
   layout.errorDismiss.addEventListener('click', hideError);
   setupFilePicker();
-  setupDragAndDrop();
 }
 
 main();
