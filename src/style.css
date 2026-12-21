@@ -215,13 +215,10 @@ body {
   font-size: 12px;
 }
 
-.image-control {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
+.image-control { display: flex; align-items: center; gap: 4px; }
 
-.image-toolbar select {
+.image-toolbar select,
+.image-reset-btn {
   padding: 1px 4px;
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -230,20 +227,30 @@ body {
   font: inherit;
 }
 
-.image-canvas {
-  display: block;
-  flex: 1 1 0;
-  min-height: 0;
-  width: 100%;
-  object-fit: contain;
-  image-rendering: pixelated;
+.image-reset-btn { cursor: pointer; }
+.image-reset-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+.image-zoom-readout {
+  min-width: 3.5em; text-align: right;
+  font-variant-numeric: tabular-nums; color: var(--text-muted);
+}
+
+.image-viewport {
+  flex: 1 1 0; min-height: 0; width: 100%;
+  position: relative; overflow: hidden;
+  cursor: grab; user-select: none; touch-action: none;
   background: var(--pane-bg);
-  border: 1px solid var(--border);
+}
+
+.image-viewport.is-dragging { cursor: grabbing; }
+
+.image-canvas {
+  position: absolute; top: 0; left: 0;
+  transform-origin: 0 0;
+  image-rendering: pixelated; display: block;
 }
 
 .image-caption {
-  flex: 0 0 auto;
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 12px;
+  flex: 0 0 auto; margin: 0;
+  color: var(--text-muted); font-size: 12px;
 }

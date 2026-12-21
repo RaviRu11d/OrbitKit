@@ -10,6 +10,7 @@ import {
   type Limits,
   type StretchMode,
 } from "../utils/stretch";
+import { PanZoomController } from "./panZoom";
 import { WebGL2ImageRenderer } from "./webglRenderer";
 
 const STRETCH_OPTIONS: ReadonlyArray<readonly [StretchMode, string]> = [
@@ -79,6 +80,7 @@ class PreviewViewer {
   readonly root: HTMLDivElement;
   private readonly caption: HTMLParagraphElement;
   private canvas: HTMLCanvasElement;
+  private panZoom: PanZoomController | null = null;
   private gl: WebGL2ImageRenderer | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
   private mode: "WebGL2" | "2D" = "2D";
@@ -140,6 +142,14 @@ class PreviewViewer {
     invertText.textContent = "Invert";
     invertLabel.append(invert, invertText);
 
+    const reset = document.createElement("button");
+    reset.type = "button";
+    reset.className = "image-reset-btn";
+    reset.textContent = "Reset";
+    const zoomReadout = document.createElement("span");
+    zoomReadout.className = "image-zoom-readout";
+    zoomReadout.textContent = "100%";
+
     const toolbar = document.createElement("div");
     toolbar.className = "image-toolbar";
     toolbar.append(
@@ -147,22 +157,33 @@ class PreviewViewer {
       createLabeled("Interval", interval),
       createLabeled("Colormap", colormap),
       invertLabel,
+      reset,
+      zoomReadout,
     );
 
     this.canvas = this.createCanvas();
-    this.root.append(toolbar, this.canvas, this.caption);
+    const viewport = document.createElement("div");
+    viewport.className = "image-viewport";
+    viewport.appendChild(this.canvas);
+    this.panZoom = new PanZoomController(viewport, this.canvas, (t, fitScale) => {
+      zoomReadout.textContent = `${Math.round((t.scale / fitScale) * 100)}%`;
+    });
+    reset.addEventListener("click", () => this.panZoom?.reset());
+    this.root.append(toolbar, viewport, this.caption);
     if (this.gl) this.gl.setColormap(getColormapLut(this.colormap));
   }
 
   /** Shows `preview`, uploading its samples only when it is a new image. */
-  show(preview: Preview): void {
+  show(preview: Preview, refit = false): void {
     if (preview !== this.preview) {
       this.preview = preview;
       this.canvas.width = preview.width;
       this.canvas.height = preview.height;
       this.gl?.setData(preview.width, preview.height, preview.data);
       this.limits = computeLimits(preview.data, this.interval);
+      this.panZoom?.setImageSize(preview.width, preview.height);
     }
+    if (refit) this.panZoom?.reset();
     this.draw();
   }
 
@@ -182,6 +203,7 @@ class PreviewViewer {
       canvas = document.createElement("canvas");
       canvas.className = "image-canvas";
       ctx = canvas.getContext("2d");
+      this.panZoom?.setCanvas(canvas);
     }
     this.ctx = ctx;
     this.mode = "2D";
@@ -228,9 +250,10 @@ let viewer: PreviewViewer | null = null;
  */
 export function renderPreview(container: HTMLElement, preview: Preview): void {
   viewer ??= new PreviewViewer();
-  if (viewer.root.parentElement !== container) {
+  const attached = viewer.root.parentElement === container;
+  if (!attached) {
     container.textContent = "";
     container.appendChild(viewer.root);
   }
-  viewer.show(preview);
+  viewer.show(preview, !attached);
 }
