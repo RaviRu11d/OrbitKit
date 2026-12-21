@@ -1,16 +1,20 @@
+import type { Card } from "../parsers/fitsHeader";
 import type { Preview } from "../parsers/fitsPreview";
 import {
   getColormapLut,
   mapToRgba,
   type ColormapName,
 } from "../utils/colormaps";
+import { formatPixelValue, samplePreviewPixel } from "../utils/cursorReadout";
 import {
   computeLimits,
   type IntervalMode,
   type Limits,
   type StretchMode,
 } from "../utils/stretch";
+import { parseWcs, type WcsParseResult } from "../utils/wcs";
 import { PanZoomController } from "./panZoom";
+import { ReadoutBar } from "./readoutBar";
 import { WebGL2ImageRenderer } from "./webglRenderer";
 
 const STRETCH_OPTIONS: ReadonlyArray<readonly [StretchMode, string]> = [
@@ -35,14 +39,6 @@ const COLORMAP_OPTIONS: ReadonlyArray<readonly [ColormapName, string]> = [
   ["inferno", "Inferno"],
   ["magma", "Magma"],
 ];
-
-/** Compact number text: at most 6 significant digits, no float tails. */
-function formatValue(value: number): string {
-  if (!Number.isFinite(value)) return String(value);
-  const abs = Math.abs(value);
-  if (abs !== 0 && (abs < 1e-4 || abs >= 1e6)) return value.toExponential(4);
-  return String(Number(value.toPrecision(6)));
-}
 
 function createSelect<T extends string>(
   label: string,
@@ -86,6 +82,8 @@ class PreviewViewer {
   private mode: "WebGL2" | "2D" = "2D";
   private preview: Preview | null = null;
   private limits: Limits = { vmin: 0, vmax: 1 };
+  private wcsResult: WcsParseResult = { status: "none" };
+  private readonly readout = new ReadoutBar();
   private interval: IntervalMode = "zscale";
   private stretch: StretchMode = "linear";
   private colormap: ColormapName = "grayscale";
@@ -168,23 +166,40 @@ class PreviewViewer {
     this.panZoom = new PanZoomController(viewport, this.canvas, (t, fitScale) => {
       zoomReadout.textContent = `${Math.round((t.scale / fitScale) * 100)}%`;
     });
-    reset.addEventListener("click", () => this.panZoom?.reset());
-    this.root.append(toolbar, viewport, this.caption);
+    reset.addEventListener("click", () => {
+      this.panZoom?.reset();
+      this.resetReadout();
+    });
+    viewport.addEventListener("pointermove", (e) => {
+      const preview = this.preview;
+      const px = preview ? this.panZoom?.clientToImagePixel(e.clientX, e.clientY) : null;
+      const sample = preview && px ? samplePreviewPixel(preview, px.x, px.y) : null;
+      this.readout.update(sample, this.wcsResult);
+    });
+    viewport.addEventListener("pointerleave", () => this.resetReadout());
+    viewport.addEventListener("dblclick", () => this.resetReadout());
+    this.root.append(toolbar, viewport, this.readout.element, this.caption);
     if (this.gl) this.gl.setColormap(getColormapLut(this.colormap));
   }
 
   /** Shows `preview`, uploading its samples only when it is a new image. */
-  show(preview: Preview, refit = false): void {
+  show(preview: Preview, cards: readonly Card[] | undefined, refit = false): void {
     if (preview !== this.preview) {
       this.preview = preview;
+      this.wcsResult = parseWcs(cards ?? []);
       this.canvas.width = preview.width;
       this.canvas.height = preview.height;
       this.gl?.setData(preview.width, preview.height, preview.data);
       this.limits = computeLimits(preview.data, this.interval);
       this.panZoom?.setImageSize(preview.width, preview.height);
+      this.resetReadout();
     }
     if (refit) this.panZoom?.reset();
     this.draw();
+  }
+
+  private resetReadout(): void {
+    this.readout.update(null, this.wcsResult);
   }
 
   private createCanvas(): HTMLCanvasElement {
@@ -236,7 +251,7 @@ class PreviewViewer {
     }
     this.caption.textContent =
       `${preview.srcWidth} x ${preview.srcHeight}, step ${preview.step}, ` +
-      `${this.interval} [${formatValue(vmin)}, ${formatValue(vmax)}] ` +
+      `${this.interval} [${formatPixelValue(vmin)}, ${formatPixelValue(vmax)}] ` +
       `(${this.mode})`;
   }
 }
@@ -248,12 +263,16 @@ let viewer: PreviewViewer | null = null;
  * viewer tree. Detaching the tree (hduView clears the pane for loading
  * and non-image HDUs) keeps the canvas and WebGL context alive.
  */
-export function renderPreview(container: HTMLElement, preview: Preview): void {
+export function renderPreview(
+  container: HTMLElement,
+  preview: Preview,
+  cards?: readonly Card[],
+): void {
   viewer ??= new PreviewViewer();
   const attached = viewer.root.parentElement === container;
   if (!attached) {
     container.textContent = "";
     container.appendChild(viewer.root);
   }
-  viewer.show(preview, !attached);
+  viewer.show(preview, cards, !attached);
 }

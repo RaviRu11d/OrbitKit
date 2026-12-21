@@ -254,3 +254,15 @@ body {
   flex: 0 0 auto; margin: 0;
   color: var(--text-muted); font-size: 12px;
 }
+
+/* Cursor readout strip between the viewport and caption; constant height */
+.image-readout {
+  flex: 0 0 auto; display: block;
+  padding: 3px 8px;
+  border: 1px solid var(--border); border-radius: 4px;
+  background: var(--bg); color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px; line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}

@@ -1,4 +1,5 @@
-import type { HduSummary } from "../parsers/fitsParser";
+import type { Card } from "../parsers/fitsHeader";
+import type { CardSummary, HduSummary } from "../parsers/fitsParser";
 import type { Preview } from "../parsers/fitsPreview";
 import { renderCards } from "./metadataPanel";
 import { renderPreview } from "./imageViewer";
@@ -25,6 +26,16 @@ export interface HduView {
   select(index: number): void;
   /** Clear all panes and ignore any in-flight preview response. */
   clear(): void;
+}
+
+/** Rebuilds parsed header cards from the worker's plain-text summaries. */
+function headerCards(summaries: readonly CardSummary[]): Card[] {
+  return summaries.map((summary) => ({
+    keyword: summary.key,
+    value: summary.value,
+    comment: summary.comment,
+    raw: "",
+  }));
 }
 
 /** IMAGE HDUs drawn as a flat image: exactly two axes and a known BITPIX. */
@@ -90,7 +101,7 @@ export function createHduView(options: HduViewOptions): HduView {
             if (current !== token) {
               return;
             }
-            renderPreview(options.viewer, preview);
+            renderPreview(options.viewer, preview, headerCards(hdu.cards));
           },
           (error: unknown) => {
             if (current !== token) {
