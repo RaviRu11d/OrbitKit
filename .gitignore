@@ -1,5 +1,28 @@
-node_modules
-dist
-dev-dist
+# Dependencies & build output
+node_modules/
+dist/
+dev-dist/
+dist-ssr/
+coverage/
+.vite/
+
+# Local planning, agent rules & scratch
+docs/
+.clinerules
 scratch/
-test-*.fits
+*.log
+npm-debug.log*
+
+# Environment & OS clutter
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+
+# Ignore real/synthetic FITS files, keep small unit-test fixtures
+*.fits
+*.fit
+*.fts
+*.fits.gz
+!tests/fixtures/*.fits
