@@ -218,7 +218,8 @@ body {
 .image-control { display: flex; align-items: center; gap: 4px; }
 
 .image-toolbar select,
-.image-reset-btn {
+.image-reset-btn,
+.image-export-btn {
   padding: 1px 4px;
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -227,8 +228,15 @@ body {
   font: inherit;
 }
 
-.image-reset-btn { cursor: pointer; }
-.image-reset-btn:hover { border-color: var(--accent); color: var(--accent); }
+.image-reset-btn,
+.image-export-btn { cursor: pointer; }
+.image-reset-btn:hover,
+.image-export-btn:hover { border-color: var(--accent); color: var(--accent); }
+.image-export-btn:disabled {
+  border-color: var(--border);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
 
 .image-zoom-readout {
   min-width: 3.5em; text-align: right;

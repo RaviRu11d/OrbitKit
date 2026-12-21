@@ -6,6 +6,7 @@ import {
   type ColormapName,
 } from "../utils/colormaps";
 import { formatPixelValue, samplePreviewPixel } from "../utils/cursorReadout";
+import { exportImagePng } from "../utils/exportImage";
 import {
   computeLimits,
   type IntervalMode,
@@ -18,26 +19,17 @@ import { ReadoutBar } from "./readoutBar";
 import { WebGL2ImageRenderer } from "./webglRenderer";
 
 const STRETCH_OPTIONS: ReadonlyArray<readonly [StretchMode, string]> = [
-  ["linear", "Linear"],
-  ["sqrt", "Sqrt"],
-  ["log", "Log"],
-  ["asinh", "Asinh"],
+  ["linear", "Linear"], ["sqrt", "Sqrt"], ["log", "Log"], ["asinh", "Asinh"],
 ];
 
 const INTERVAL_OPTIONS: ReadonlyArray<readonly [IntervalMode, string]> = [
-  ["zscale", "ZScale"],
-  ["p99.5", "99.5%"],
-  ["p99", "99%"],
-  ["p95", "95%"],
-  ["minmax", "Min-Max"],
+  ["zscale", "ZScale"], ["p99.5", "99.5%"], ["p99", "99%"],
+  ["p95", "95%"], ["minmax", "Min-Max"],
 ];
 
 const COLORMAP_OPTIONS: ReadonlyArray<readonly [ColormapName, string]> = [
-  ["grayscale", "Grayscale"],
-  ["viridis", "Viridis"],
-  ["plasma", "Plasma"],
-  ["inferno", "Inferno"],
-  ["magma", "Magma"],
+  ["grayscale", "Grayscale"], ["viridis", "Viridis"], ["plasma", "Plasma"],
+  ["inferno", "Inferno"], ["magma", "Magma"],
 ];
 
 function createSelect<T extends string>(
@@ -75,6 +67,7 @@ function createLabeled(text: string, control: HTMLElement): HTMLLabelElement {
 class PreviewViewer {
   readonly root: HTMLDivElement;
   private readonly caption: HTMLParagraphElement;
+  private readonly exportBtn: HTMLButtonElement;
   private canvas: HTMLCanvasElement;
   private panZoom: PanZoomController | null = null;
   private gl: WebGL2ImageRenderer | null = null;
@@ -88,6 +81,8 @@ class PreviewViewer {
   private stretch: StretchMode = "linear";
   private colormap: ColormapName = "grayscale";
   private invert = false;
+  private label = "";
+  private exporting = false;
 
   constructor() {
     this.root = document.createElement("div");
@@ -148,15 +143,19 @@ class PreviewViewer {
     zoomReadout.className = "image-zoom-readout";
     zoomReadout.textContent = "100%";
 
+    this.exportBtn = document.createElement("button");
+    this.exportBtn.type = "button";
+    this.exportBtn.className = "image-export-btn";
+    this.exportBtn.textContent = "Export PNG";
+    this.exportBtn.disabled = true;
+    this.exportBtn.addEventListener("click", () => void this.exportPng());
+
     const toolbar = document.createElement("div");
     toolbar.className = "image-toolbar";
     toolbar.append(
-      createLabeled("Stretch", stretch),
-      createLabeled("Interval", interval),
-      createLabeled("Colormap", colormap),
-      invertLabel,
-      reset,
-      zoomReadout,
+      createLabeled("Stretch", stretch), createLabeled("Interval", interval),
+      createLabeled("Colormap", colormap), invertLabel, reset,
+      this.exportBtn, zoomReadout,
     );
 
     this.canvas = this.createCanvas();
@@ -183,7 +182,8 @@ class PreviewViewer {
   }
 
   /** Shows `preview`, uploading its samples only when it is a new image. */
-  show(preview: Preview, cards: readonly Card[] | undefined, refit = false): void {
+  show(preview: Preview, cards: readonly Card[] | undefined, refit = false, label = ""): void {
+    this.label = label;
     if (preview !== this.preview) {
       this.preview = preview;
       this.wcsResult = parseWcs(cards ?? []);
@@ -191,6 +191,7 @@ class PreviewViewer {
       this.canvas.height = preview.height;
       this.gl?.setData(preview.width, preview.height, preview.data);
       this.limits = computeLimits(preview.data, this.interval);
+      this.exportBtn.disabled = this.exporting;
       this.panZoom?.setImageSize(preview.width, preview.height);
       this.resetReadout();
     }
@@ -223,6 +224,24 @@ class PreviewViewer {
     this.ctx = ctx;
     this.mode = "2D";
     return canvas;
+  }
+
+  private async exportPng(): Promise<void> {
+    const { preview, limits, stretch, interval, colormap, invert, label } = this;
+    if (!preview || this.exporting) return;
+    this.exporting = true;
+    this.exportBtn.disabled = true;
+    try {
+      await exportImagePng({
+        preview, vmin: limits.vmin, vmax: limits.vmax,
+        stretch, interval, colormap, invert, label,
+      });
+    } catch (error) {
+      console.error("PNG export failed", error);
+    } finally {
+      this.exporting = false;
+      this.exportBtn.disabled = this.preview === null;
+    }
   }
 
   private draw(): void {
@@ -267,6 +286,7 @@ export function renderPreview(
   container: HTMLElement,
   preview: Preview,
   cards?: readonly Card[],
+  label?: string,
 ): void {
   viewer ??= new PreviewViewer();
   const attached = viewer.root.parentElement === container;
@@ -274,5 +294,5 @@ export function renderPreview(
     container.textContent = "";
     container.appendChild(viewer.root);
   }
-  viewer.show(preview, cards, !attached);
+  viewer.show(preview, cards, !attached, label);
 }

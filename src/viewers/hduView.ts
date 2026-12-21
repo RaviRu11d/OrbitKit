@@ -101,7 +101,12 @@ export function createHduView(options: HduViewOptions): HduView {
             if (current !== token) {
               return;
             }
-            renderPreview(options.viewer, preview, headerCards(hdu.cards));
+            renderPreview(
+              options.viewer,
+              preview,
+              headerCards(hdu.cards),
+              `${hdu.name} (HDU ${hdu.index})`,
+            );
           },
           (error: unknown) => {
             if (current !== token) {
