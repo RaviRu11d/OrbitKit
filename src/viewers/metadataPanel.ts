@@ -60,6 +60,9 @@ export function renderCards(container: HTMLElement, hdu: HduSummary): void {
   const table = document.createElement("table");
   table.className = "card-table";
 
+  const tableScroll = document.createElement("div");
+  tableScroll.className = "card-table-scroll";
+
   const headRow = document.createElement("tr");
   for (const label of ["Keyword", "Value", "Comment"]) {
     const th = document.createElement("th");
@@ -83,6 +86,7 @@ export function renderCards(container: HTMLElement, hdu: HduSummary): void {
     rows.push({ element: tr, keyword: card.key, value: card.value });
   }
   table.append(thead, tbody);
+  tableScroll.appendChild(table);
 
   filter.addEventListener("input", () => {
     const query = filter.value.trim().toLowerCase();
@@ -95,5 +99,5 @@ export function renderCards(container: HTMLElement, hdu: HduSummary): void {
     }
   });
 
-  container.append(filter, table);
+  container.append(filter, tableScroll);
 }

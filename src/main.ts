@@ -1,12 +1,10 @@
 import './style.css';
-import { WorkerManager } from './core/workerManager';
-import type { FormatInfo } from './core/workerManager';
+import { WorkerManager, type FormatInfo } from './core/workerManager';
 import { renderFileInfo } from './viewers/metadataPanel';
 import { createHduView } from './viewers/hduView';
+import { initThemeToggle } from './core/theme';
 import { registerSW } from 'virtual:pwa-register';
-
 const manager = new WorkerManager();
-
 // Every DOM lookup happens once, here, at startup. Nothing else in this
 // file may call getElementById / querySelector.
 interface Layout {
@@ -19,6 +17,7 @@ interface Layout {
   viewer: HTMLElement;
   fileInfo: HTMLElement;
   metadataCards: HTMLElement;
+  themeToggle: HTMLButtonElement;
 }
 
 function getElements(): Layout {
@@ -32,6 +31,7 @@ function getElements(): Layout {
     viewer: 'viewer',
     fileInfo: 'file-info',
     metadataCards: 'metadata-cards',
+    themeToggle: 'theme-toggle',
   };
   const missing: string[] = [];
   const layout = {} as Record<keyof Layout, HTMLElement>;
@@ -135,6 +135,7 @@ function setupFilePicker(): void {
 }
 
 function main(): void {
+  initThemeToggle(layout.themeToggle);
   layout.errorDismiss.addEventListener('click', hideError);
   setupFilePicker();
 }
