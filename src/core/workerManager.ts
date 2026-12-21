@@ -2,11 +2,14 @@
  * Worker lifecycle manager (Phase 0): creates the parse worker, sends one
  * request per loadFile call, and supersedes (terminates + recreates) the
  * worker whenever a new file is loaded. The worker stays alive after a
- * successful load so preview requests can reuse it.
+ * successful load so preview and table requests can reuse it.
  */
 
 import type { Preview } from "../parsers/fitsPreview";
 import type { FitsSummary } from "../parsers/fitsParser";
+import type { TablePage, TableSchema } from "./tableTypes";
+
+export type { TablePage, TableSchema };
 
 export interface FormatInfo {
   format: string;
@@ -17,11 +20,20 @@ export interface FormatInfo {
   fitsError?: string;
 }
 
+/** Table requests served by the worker once a file is loaded. */
+type TableRequest =
+  | { type: "tableSchema"; hduIndex: number }
+  | { type: "tablePage"; hduIndex: number; startRow: number; count: number }
+  | { type: "tableColumn"; hduIndex: number; colIndex: number };
+
 interface WorkerResponse {
   id: number;
   ok: boolean;
   result?: FormatInfo;
   preview?: Preview;
+  tableSchema?: TableSchema;
+  tablePage?: TablePage;
+  tableColumn?: Float64Array;
   error?: string;
 }
 
@@ -30,11 +42,17 @@ interface PendingPreview {
   reject: (err: Error) => void;
 }
 
+interface PendingTable {
+  resolve: (data: WorkerResponse) => void;
+  reject: (err: Error) => void;
+}
+
 export class WorkerManager {
   #worker: Worker | null = null;
   #requestId = 0;
   #pendingReject: ((err: Error) => void) | null = null;
   #pendingPreviews = new Map<number, PendingPreview>();
+  #pendingTables = new Map<number, PendingTable>();
 
   loadFile(file: File): Promise<FormatInfo> {
     // A new load always supersedes the previous one.
@@ -56,16 +74,24 @@ export class WorkerManager {
         const data = event.data;
 
         // Preview responses are routed to their pending request.
-        const pending = this.#pendingPreviews.get(data.id);
-        if (pending) {
+        const pendingPreview = this.#pendingPreviews.get(data.id);
+        if (pendingPreview) {
           this.#pendingPreviews.delete(data.id);
           if (data.ok && data.preview) {
-            pending.resolve(data.preview);
+            pendingPreview.resolve(data.preview);
           } else {
-            pending.reject(
+            pendingPreview.reject(
               new Error(data.error ?? "worker failed without a message"),
             );
           }
+          return;
+        }
+
+        // Table responses are routed the same way, never as load results.
+        const pendingTable = this.#pendingTables.get(data.id);
+        if (pendingTable) {
+          this.#pendingTables.delete(data.id);
+          pendingTable.resolve(data);
           return;
         }
 
@@ -82,7 +108,8 @@ export class WorkerManager {
 
       worker.onerror = (event: ErrorEvent) => {
         event.preventDefault();
-        if (id !== this.#requestId) return;
+        // Ignore crashes from superseded workers.
+        if (this.#worker !== worker) return;
         const detail = event.message || "unknown error";
         this.#stopWorker(new Error(`parse worker crashed: ${detail}`));
       };
@@ -108,6 +135,63 @@ export class WorkerManager {
     });
   }
 
+  /** Schema of a BINTABLE/TABLE HDU, parsed once and cached in the worker. */
+  getTableSchema(hduIndex: number): Promise<TableSchema> {
+    return this.#requestTable({ type: "tableSchema", hduIndex }, (data) =>
+      data.tableSchema,
+    );
+  }
+
+  /** A window of decoded rows; only those row bytes are read. */
+  getTablePage(
+    hduIndex: number,
+    startRow: number,
+    count: number,
+  ): Promise<TablePage> {
+    return this.#requestTable(
+      { type: "tablePage", hduIndex, startRow, count },
+      (data) => data.tablePage,
+    );
+  }
+
+  /** One numeric column as a Float64Array, transferred without a copy. */
+  getTableColumn(hduIndex: number, colIndex: number): Promise<Float64Array> {
+    return this.#requestTable(
+      { type: "tableColumn", hduIndex, colIndex },
+      (data) => data.tableColumn,
+    );
+  }
+
+  /**
+   * Send a table request and resolve it from the matching response. Each
+   * call gets its own id, so concurrent requests (e.g. X and Y columns) all
+   * settle independently; a superseding load rejects them via #stopWorker.
+   */
+  #requestTable<T>(
+    request: TableRequest,
+    pick: (data: WorkerResponse) => T | undefined,
+  ): Promise<T> {
+    const worker = this.#worker;
+    if (!worker) {
+      return Promise.reject(new Error("no file loaded"));
+    }
+    const id = ++this.#requestId;
+    return new Promise<T>((resolve, reject) => {
+      this.#pendingTables.set(id, {
+        resolve: (data) => {
+          const value = data.ok ? pick(data) : undefined;
+          if (value === undefined) {
+            reject(new Error(data.error ?? "worker failed without a message"));
+          } else {
+            resolve(value);
+          }
+        },
+        reject,
+      });
+      worker.postMessage({ id, ...request });
+    });
+  }
+
   #stopWorker(err?: Error): void {
     if (this.#worker) {
       this.#worker.terminate();
@@ -120,7 +204,11 @@ export class WorkerManager {
       for (const pending of this.#pendingPreviews.values()) {
         pending.reject(err);
       }
+      for (const pending of this.#pendingTables.values()) {
+        pending.reject(err);
+      }
     }
     this.#pendingPreviews.clear();
+    this.#pendingTables.clear();
   }
 }

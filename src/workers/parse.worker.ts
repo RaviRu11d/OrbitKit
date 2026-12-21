@@ -8,9 +8,17 @@
  * requests; the last loaded File and the scanHdus result are kept here.
  */
 import { routeFile } from "../core/fileRouter";
+import type { TablePage, TableSchema } from "../core/tableTypes";
 import { summarizeFits, type FitsSummary } from "../parsers/fitsParser";
 import { scanHdus, type HduInfo } from "../parsers/fitsHdus";
 import { readPreview, type Preview } from "../parsers/fitsPreview";
+import {
+  parseFitsTableSchema,
+  readFitsNumericColumn,
+  readFitsTableRows,
+  toPublicTableSchema,
+  type FitsTableSchema,
+} from "../parsers/fitsTable";
 
 export interface LoadRequest {
   id: number;
@@ -25,7 +33,33 @@ export interface PreviewRequest {
   maxDim: number;
 }
 
-export type WorkerRequest = LoadRequest | PreviewRequest;
+export interface TableSchemaRequest {
+  id: number;
+  type: "tableSchema";
+  hduIndex: number;
+}
+
+export interface TablePageRequest {
+  id: number;
+  type: "tablePage";
+  hduIndex: number;
+  startRow: number;
+  count: number;
+}
+
+export interface TableColumnRequest {
+  id: number;
+  type: "tableColumn";
+  hduIndex: number;
+  colIndex: number;
+}
+
+export type WorkerRequest =
+  | LoadRequest
+  | PreviewRequest
+  | TableSchemaRequest
+  | TablePageRequest
+  | TableColumnRequest;
 
 export interface WorkerResult {
   format: string;
@@ -41,25 +75,51 @@ export interface WorkerResponse {
   ok: boolean;
   result?: WorkerResult;
   preview?: Preview;
+  tableSchema?: TableSchema;
+  tablePage?: TablePage;
+  tableColumn?: Float64Array;
   error?: string;
 }
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 
-// State from the most recent load, kept for preview requests.
+// State from the most recent load, kept for preview and table requests.
 let lastFile: File | null = null;
 let lastHdus: HduInfo[] = [];
 
+// Parsed table schemas for the current file, keyed by HDU index.
+const tableSchemas = new Map<number, FitsTableSchema>();
+
 ctx.onmessage = async (event: MessageEvent<WorkerRequest>): Promise<void> => {
   const { id } = event.data;
-  if (event.data.type === "preview") {
-    await handlePreview(id, event.data.hduIndex, event.data.maxDim);
-    return;
+  switch (event.data.type) {
+    case "preview":
+      await handlePreview(id, event.data.hduIndex, event.data.maxDim);
+      return;
+    case "tableSchema":
+      await handleTableSchema(id, event.data.hduIndex);
+      return;
+    case "tablePage":
+      await handleTablePage(
+        id,
+        event.data.hduIndex,
+        event.data.startRow,
+        event.data.count,
+      );
+      return;
+    case "tableColumn":
+      await handleTableColumn(id, event.data.hduIndex, event.data.colIndex);
+      return;
+    default:
+      await handleLoad(id, event.data.file);
   }
-  await handleLoad(id, event.data.file);
 };
 
 async function handleLoad(id: number, file: File): Promise<void> {
+  // A new file supersedes all cached and in-flight state for the old one.
+  lastFile = null;
+  lastHdus = [];
+  tableSchemas.clear();
   try {
     const { format, reason } = await routeFile(file);
     const result: WorkerResult = {
@@ -82,9 +142,7 @@ async function handleLoad(id: number, file: File): Promise<void> {
     const response: WorkerResponse = { id, ok: true, result };
     ctx.postMessage(response);
   } catch (err) {
-    const error = err instanceof Error ? err.message : String(err);
-    const response: WorkerResponse = { id, ok: false, error };
-    ctx.postMessage(response);
+    postFailure(id, err);
   }
 }
 
@@ -105,8 +163,82 @@ async function handlePreview(
     const response: WorkerResponse = { id, ok: true, preview };
     ctx.postMessage(response, [preview.data.buffer]);
   } catch (err) {
-    const error = err instanceof Error ? err.message : String(err);
-    const response: WorkerResponse = { id, ok: false, error };
-    ctx.postMessage(response);
+    postFailure(id, err);
+  }
+}
+
+/** Look up the cached table schema for an HDU, parsing it on first use. */
+function getOrParseTableSchema(hduIndex: number): {
+  file: File;
+  hdu: HduInfo;
+  schema: FitsTableSchema;
+} {
+  const file = lastFile;
+  if (!file) {
+    throw new Error("no file loaded");
+  }
+  const hdu = lastHdus[hduIndex];
+  if (!hdu) {
+    throw new Error(`HDU ${hduIndex} not found`);
+  }
+  if (hdu.kind !== "BINTABLE" && hdu.kind !== "TABLE") {
+    throw new Error(`HDU ${hduIndex} is not a table`);
+  }
+  let schema = tableSchemas.get(hduIndex);
+  if (schema === undefined) {
+    schema = parseFitsTableSchema(hdu, hdu.cards);
+    tableSchemas.set(hduIndex, schema);
+  }
+  return { file, hdu, schema };
+}
+
+/** Report a failed request to the manager. */
+function postFailure(id: number, err: unknown): void {
+  const error = err instanceof Error ? err.message : String(err);
+  const response: WorkerResponse = { id, ok: false, error };
+  ctx.postMessage(response);
+}
+
+async function handleTableSchema(id: number, hduIndex: number): Promise<void> {
+  try {
+    const { schema } = getOrParseTableSchema(hduIndex);
+    // toPublicTableSchema strips FITS storage fields before they leave.
+    const tableSchema = toPublicTableSchema(schema);
+    ctx.postMessage({ id, ok: true, tableSchema } satisfies WorkerResponse);
+  } catch (err) {
+    postFailure(id, err);
+  }
+}
+
+async function handleTablePage(
+  id: number,
+  hduIndex: number,
+  startRow: number,
+  count: number,
+): Promise<void> {
+  try {
+    const { file, hdu, schema } = getOrParseTableSchema(hduIndex);
+    const tablePage = await readFitsTableRows(file, hdu, schema, startRow, count);
+    ctx.postMessage({ id, ok: true, tablePage } satisfies WorkerResponse);
+  } catch (err) {
+    postFailure(id, err);
+  }
+}
+
+async function handleTableColumn(
+  id: number,
+  hduIndex: number,
+  colIndex: number,
+): Promise<void> {
+  try {
+    const { file, hdu, schema } = getOrParseTableSchema(hduIndex);
+    const tableColumn = await readFitsNumericColumn(file, hdu, schema, colIndex);
+    // Transfer the buffer so the column arrives without a copy.
+    ctx.postMessage(
+      { id, ok: true, tableColumn } satisfies WorkerResponse,
+      [tableColumn.buffer],
+    );
+  } catch (err) {
+    postFailure(id, err);
   }
 }
