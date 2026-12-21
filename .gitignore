@@ -12,6 +12,7 @@ docs/
 scratch/
 *.log
 npm-debug.log*
+AGENTS.md
 
 # Environment & OS clutter
 .env
