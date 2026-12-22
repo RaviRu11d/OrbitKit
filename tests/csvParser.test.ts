@@ -89,6 +89,22 @@ describe("CSV parsing", () => {
     ]);
   });
 
+  it("keeps unsafe 64-bit integer IDs as strings instead of rounding them", () => {
+    const table = parse(
+      "source_id,count,sci\n5853512345678901234,42,1.5e3\n-9007199254740992,7,-2E+2",
+    );
+    const byName = Object.fromEntries(
+      table.schema.columns.map((column) => [column.name, column]),
+    );
+    expect(byName.source_id).toMatchObject({ kind: "string", plottable: false });
+    expect(byName.count).toMatchObject({ kind: "number", plottable: true });
+    expect(byName.sci).toMatchObject({ kind: "number", plottable: true });
+    expect(readCsvRows(table, 0, 2).rows).toEqual([
+      ["5853512345678901234", 42, 1500],
+      ["-9007199254740992", 7, -200],
+    ]);
+  });
+
   it("rejects partial numeric strings and ignores extra cells safely", () => {
     const table = parse("a,,c\n12px,2,3,extra,more");
     expect(table.headers).toEqual(["a", "COL_2", "c"]);

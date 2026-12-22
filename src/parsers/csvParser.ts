@@ -23,6 +23,7 @@ export interface CsvTable {
 
 const MISSING = new Set(["", "nan", "null", "na"]);
 const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+const INTEGER = /^[+-]?\d+$/;
 
 function stripBom(text: string): string {
   return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
@@ -55,6 +56,12 @@ function parseNumber(raw: string): number | null {
   if (!NUMBER.test(text)) return null;
   const value = Number(text);
   return Number.isFinite(value) ? value : null;
+}
+function isPlottableNumber(raw: string): boolean {
+  const text = raw.trim();
+  const value = parseNumber(text);
+  if (value === null) return false;
+  return !INTEGER.test(text) || Number.isSafeInteger(value);
 }
 
 interface ParsedRecord {
@@ -175,7 +182,7 @@ export function parseCsvHeaderAndIndex(
       const raw = record.cells[c] ?? "";
       if (isMissing(raw)) continue;
       sawValue[c] = true;
-      if (numeric[c] && parseNumber(raw) === null) numeric[c] = false;
+      if (numeric[c] && !isPlottableNumber(raw)) numeric[c] = false;
     }
   }
 

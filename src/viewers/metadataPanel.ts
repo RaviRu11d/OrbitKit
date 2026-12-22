@@ -37,31 +37,31 @@ export function renderFileInfo(
   info: FormatInfo,
 ): void {
   container.textContent = "";
+  if (info.csv) return;
   addMetaRow(container, "File name", info.fileName);
   addMetaRow(container, "Size", formatSize(info.fileSize));
   addMetaRow(container, "Format", info.format);
   addMetaRow(container, "Reason", info.reason);
 }
 
-/** Summary block for a parsed CSV/TSV table in the Metadata pane. */
+/** Unified summary block for a parsed CSV/TSV table in the Metadata pane. */
 export function renderCsvSummary(
   container: HTMLElement,
-  fileName: string,
-  fileSize: number,
+  info: FormatInfo,
   metadata: CsvMetadata,
 ): void {
   container.textContent = "";
-  const format = metadata.delimiter === "\t" ? "TSV" : "CSV";
   const delimiter = metadata.delimiter === "\t" ? "Tab" : "Comma";
-  addMetaRow(container, "File name", fileName);
-  addMetaRow(container, "Size", formatSize(fileSize));
-  addMetaRow(container, "Format", format);
+  addMetaRow(container, "File name", info.fileName);
+  addMetaRow(container, "Size", formatSize(info.fileSize));
+  addMetaRow(container, "Format", info.format);
   addMetaRow(container, "Delimiter", delimiter);
   addMetaRow(container, "Rows", metadata.rowCount.toLocaleString());
   addMetaRow(container, "Columns", String(metadata.columnCount));
   if (metadata.commentLines > 0) {
     addMetaRow(container, "Comment lines", String(metadata.commentLines));
   }
+  addMetaRow(container, "Reason", info.reason);
 }
 
 interface CardRow {

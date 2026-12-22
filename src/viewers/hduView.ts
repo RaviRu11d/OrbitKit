@@ -212,9 +212,12 @@ export function createHduView(options: HduViewOptions): HduView {
     size.className = "hdu-size";
     size.textContent =
       `${metadata.rowCount} rows x ${metadata.columnCount} columns`;
-    row.append(name, kind, size);
+    const meta = document.createElement("span");
+    meta.className = "hdu-meta";
+    meta.append(kind, size);
+    row.append(name, meta);
     options.list.appendChild(row);
-    renderCsvSummary(options.cards, info.fileName, info.fileSize, metadata);
+    renderCsvSummary(options.cards, info, metadata);
     const current = ++token;
     showTable(0, info.fileName, current);
   }

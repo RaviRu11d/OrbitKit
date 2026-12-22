@@ -67,7 +67,11 @@ export function renderHduList(
       dimensions ??
       (hdu.axes.length === 0 ? "no data" : hdu.axes.join(" x "));
 
-    row.append(name, kind, size);
+    const meta = document.createElement("span");
+    meta.className = "hdu-meta";
+    meta.append(kind, size);
+
+    row.append(name, meta);
     row.addEventListener("click", () => onSelect(hdu.index));
     container.appendChild(row);
   }

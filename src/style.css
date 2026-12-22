@@ -184,9 +184,11 @@ body {
 /* HDU list rows in the left pane */
 .hdu-row {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
   width: 100%;
+  max-width: 100%;
   margin-bottom: 4px;
   padding: 6px 8px;
   border: 1px solid transparent;
@@ -195,6 +197,7 @@ body {
   color: var(--text);
   font: inherit;
   text-align: left;
+  overflow: hidden;
   cursor: pointer;
 }
 
@@ -205,9 +208,29 @@ body {
   border-color: var(--accent);
 }
 
-.hdu-name { flex: 1; font-weight: 600; }
-.hdu-kind { color: var(--text-muted); }
-.hdu-size { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.hdu-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hdu-meta {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.hdu-kind,
+.hdu-size {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.hdu-size { font-variant-numeric: tabular-nums; }
 
 .hdu-summary { margin: 0; }
 
