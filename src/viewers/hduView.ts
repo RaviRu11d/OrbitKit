@@ -1,12 +1,19 @@
+import type { WorkerManager } from "../core/workerManager";
 import type { Card } from "../parsers/fitsHeader";
 import type { CardSummary, HduSummary } from "../parsers/fitsParser";
 import type { Preview } from "../parsers/fitsPreview";
 import { renderCards } from "./metadataPanel";
 import { renderPreview } from "./imageViewer";
+import { renderTableView } from "./tableViewer";
 import { renderHduList, renderHduSummary } from "./treeSidebar";
 
 /** Largest preview side requested from the worker, in pixels. */
 const PREVIEW_MAX_DIM = 1024;
+
+type TableRequests = Pick<
+  WorkerManager,
+  "getTableSchema" | "getTablePage" | "getTableColumn"
+>;
 
 export interface HduViewOptions {
   /** Center pane that shows the selected HDU. */
@@ -16,6 +23,7 @@ export interface HduViewOptions {
   /** Right pane that shows the selected HDU's header cards. */
   cards: HTMLElement;
   requestPreview(hduIndex: number, maxDim: number): Promise<Preview>;
+  workerManager: TableRequests;
   onError(message: string): void;
 }
 
@@ -43,6 +51,11 @@ function isDrawableImage(hdu: HduSummary): boolean {
   return hdu.kind === "IMAGE" && hdu.axes.length === 2 && hdu.bitpix !== null;
 }
 
+/** BINTABLE/TABLE HDUs are rendered by the paged table viewer. */
+function isTableHdu(hdu: HduSummary): boolean {
+  return hdu.kind === "BINTABLE" || hdu.kind === "TABLE";
+}
+
 /** Shown for IMAGE HDUs that are not 2D; data cubes come later. */
 function notDrawableMessage(hdu: HduSummary): string {
   const axes = hdu.axes.join(" x ");
@@ -65,11 +78,11 @@ export function createHduView(options: HduViewOptions): HduView {
     options.cards.textContent = "";
   }
 
-  function showLoading(): void {
+  function showLoading(text = "Loading image..."): void {
     options.viewer.textContent = "";
     const p = document.createElement("p");
     p.className = "loading";
-    p.textContent = "Loading image...";
+    p.textContent = text;
     options.viewer.appendChild(p);
   }
 
@@ -128,7 +141,38 @@ export function createHduView(options: HduViewOptions): HduView {
       showText(notDrawableMessage(hdu));
       return;
     }
-    // Tables and empty HDUs keep their current summaries.
+
+    if (isTableHdu(hdu)) {
+      showLoading("Loading table...");
+      options.workerManager.getTableSchema(hdu.index).then(
+        (schema) => {
+          if (current !== token) {
+            return;
+          }
+          renderTableView(options.viewer, schema, {
+            label: `${hdu.name} (HDU ${hdu.index})`,
+            getPage: (start, count) =>
+              options.workerManager.getTablePage(hdu.index, start, count),
+            getColumn: (col) =>
+              options.workerManager.getTableColumn(hdu.index, col),
+          });
+        },
+        (error: unknown) => {
+          if (current !== token) {
+            return;
+          }
+          const message =
+            error instanceof Error ? error.message : String(error);
+          if (message !== "superseded") {
+            showText(`Could not load table: ${message}`);
+            options.onError(message);
+          }
+        },
+      );
+      return;
+    }
+
+    // Empty HDUs keep their current summary.
     renderHduSummary(options.viewer, hdu);
   }
 

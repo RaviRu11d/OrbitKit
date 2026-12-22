@@ -78,6 +78,7 @@ const hduView = createHduView({
   list: layout.fileTree,
   cards: layout.metadataCards,
   requestPreview: (index, maxDim) => manager.requestPreview(index, maxDim),
+  workerManager: manager,
   onError: showError,
 });
 

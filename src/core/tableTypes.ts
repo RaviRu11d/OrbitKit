@@ -38,3 +38,10 @@ export interface TablePage {
   totalRows: number;
   rows: CellValue[][];
 }
+
+/** Row-page and column access supplied by the worker or another table source. */
+export interface TableDataSource {
+  label?: string;
+  getPage(startRow: number, count: number): Promise<TablePage>;
+  getColumn(colIndex: number): Promise<Float64Array>;
+}
