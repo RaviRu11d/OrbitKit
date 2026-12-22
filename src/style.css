@@ -557,3 +557,111 @@ body {
   color: var(--text-muted);
   text-align: center;
 }
+/* Interactive Canvas 2D plot viewer */
+.plot-viewer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.plot-viewer [hidden] { display: none; }
+
+.plot-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.plot-control { display: flex; align-items: center; gap: 4px; }
+
+.plot-toolbar select,
+.plot-btn {
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--pane-bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.plot-btn { cursor: pointer; }
+.plot-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.plot-btn:disabled {
+  border-color: var(--border);
+  color: var(--text-muted);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.plot-status {
+  margin-left: auto;
+  min-width: 0;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.plot-viewport {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  position: relative;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  background: var(--pane-bg);
+}
+
+.plot-viewport.is-dragging { cursor: grabbing; }
+
+.plot-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+}
+
+.plot-readout {
+  flex: 0 0 auto;
+  display: block;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plot-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--pane-bg);
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.plot-overlay[hidden] { display: none; }
+.plot-overlay.is-error { color: var(--danger); background: var(--danger-bg); }

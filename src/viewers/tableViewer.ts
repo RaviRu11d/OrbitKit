@@ -10,6 +10,7 @@ import {
   countPlottableColumns,
   formatCellValue,
 } from "../utils/tableFormat";
+import { renderPlotView } from "./plotViewer";
 
 const PAGE_SIZE = 100;
 
@@ -62,7 +63,7 @@ function cellFor(column: TableColumnMeta, value: CellValue): HTMLTableCellElemen
 
 /**
  * Render a paged table into `container`, with a Table/Plot mode switch.
- * The Plot tab is a placeholder slot until the 2D plot viewer is added.
+ * The plot viewer mounts lazily on first use and stays alive while hidden.
  */
 export function renderTableView(
   container: HTMLElement,
@@ -123,13 +124,6 @@ export function renderTableView(
   scroll.appendChild(table);
 
   const plotSlot = element("div", "table-plot-slot");
-  plotSlot.appendChild(
-    element(
-      "p",
-      "table-placeholder",
-      `2D Plot viewer ready for ${plottableCount} numeric columns`,
-    ),
-  );
   plotSlot.hidden = true;
 
   const emptyNotice = element(
@@ -146,6 +140,7 @@ export function renderTableView(
   let mode: ViewMode = "table";
   let currentPage = 0;
   let requestSeq = 0;
+  let plotMounted = false;
 
   function showMessageRow(text: string, className: string): void {
     tbody.textContent = "";
@@ -245,6 +240,10 @@ export function renderTableView(
     scroll.hidden = mode !== "table" || schema.rowCount === 0;
     emptyNotice.hidden = !(mode === "table" && schema.rowCount === 0);
     plotSlot.hidden = mode !== "plot";
+    if (mode === "plot" && !plotMounted) {
+      plotMounted = true;
+      renderPlotView(plotSlot, schema, source);
+    }
   }
 
   setMode("table");
