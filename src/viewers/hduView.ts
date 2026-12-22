@@ -1,8 +1,9 @@
-import type { WorkerManager } from "../core/workerManager";
+import type { FormatInfo, WorkerManager } from "../core/workerManager";
+import type { CsvMetadata } from "../parsers/csvParser";
 import type { Card } from "../parsers/fitsHeader";
 import type { CardSummary, HduSummary } from "../parsers/fitsParser";
 import type { Preview } from "../parsers/fitsPreview";
-import { renderCards } from "./metadataPanel";
+import { renderCards, renderCsvSummary } from "./metadataPanel";
 import { renderPreview } from "./imageViewer";
 import { renderTableView } from "./tableViewer";
 import { renderHduList, renderHduSummary } from "./treeSidebar";
@@ -32,6 +33,8 @@ export interface HduView {
   setHdus(hdus: HduSummary[]): void;
   /** Show the HDU at `index`: list highlight, header cards, center pane. */
   select(index: number): void;
+  /** Show a parsed CSV/TSV as a single table entry at HDU index 0. */
+  showCsv(info: FormatInfo, metadata: CsvMetadata): void;
   /** Clear all panes and ignore any in-flight preview response. */
   clear(): void;
 }
@@ -94,6 +97,40 @@ export function createHduView(options: HduViewOptions): HduView {
     options.viewer.appendChild(p);
   }
 
+  /** Mount the existing Table/Plot viewer for an HDU-0-style table source. */
+  function showTable(
+    hduIndex: number,
+    label: string,
+    current: number,
+  ): void {
+    showLoading("Loading table...");
+    options.workerManager.getTableSchema(hduIndex).then(
+      (schema) => {
+        if (current !== token) {
+          return;
+        }
+        renderTableView(options.viewer, schema, {
+          label,
+          getPage: (start, count) =>
+            options.workerManager.getTablePage(hduIndex, start, count),
+          getColumn: (col) =>
+            options.workerManager.getTableColumn(hduIndex, col),
+        });
+      },
+      (error: unknown) => {
+        if (current !== token) {
+          return;
+        }
+        const message =
+          error instanceof Error ? error.message : String(error);
+        if (message !== "superseded") {
+          showText(`Could not load table: ${message}`);
+          options.onError(message);
+        }
+      },
+    );
+  }
+
   function select(index: number): void {
     const hdu = hdus[index];
     if (hdu === undefined) {
@@ -143,32 +180,7 @@ export function createHduView(options: HduViewOptions): HduView {
     }
 
     if (isTableHdu(hdu)) {
-      showLoading("Loading table...");
-      options.workerManager.getTableSchema(hdu.index).then(
-        (schema) => {
-          if (current !== token) {
-            return;
-          }
-          renderTableView(options.viewer, schema, {
-            label: `${hdu.name} (HDU ${hdu.index})`,
-            getPage: (start, count) =>
-              options.workerManager.getTablePage(hdu.index, start, count),
-            getColumn: (col) =>
-              options.workerManager.getTableColumn(hdu.index, col),
-          });
-        },
-        (error: unknown) => {
-          if (current !== token) {
-            return;
-          }
-          const message =
-            error instanceof Error ? error.message : String(error);
-          if (message !== "superseded") {
-            showText(`Could not load table: ${message}`);
-            options.onError(message);
-          }
-        },
-      );
+      showTable(hdu.index, `${hdu.name} (HDU ${hdu.index})`, current);
       return;
     }
 
@@ -184,5 +196,28 @@ export function createHduView(options: HduViewOptions): HduView {
     }
   }
 
-  return { setHdus, select, clear };
+  function showCsv(info: FormatInfo, metadata: CsvMetadata): void {
+    clear();
+    const format = metadata.delimiter === "\t" ? "TSV" : "CSV";
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "hdu-row selected";
+    const name = document.createElement("span");
+    name.className = "hdu-name";
+    name.textContent = info.fileName;
+    const kind = document.createElement("span");
+    kind.className = "hdu-kind";
+    kind.textContent = format;
+    const size = document.createElement("span");
+    size.className = "hdu-size";
+    size.textContent =
+      `${metadata.rowCount} rows x ${metadata.columnCount} columns`;
+    row.append(name, kind, size);
+    options.list.appendChild(row);
+    renderCsvSummary(options.cards, info.fileName, info.fileSize, metadata);
+    const current = ++token;
+    showTable(0, info.fileName, current);
+  }
+
+  return { setHdus, select, showCsv, clear };
 }

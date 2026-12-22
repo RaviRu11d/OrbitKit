@@ -9,6 +9,13 @@
  */
 import { routeFile } from "../core/fileRouter";
 import type { TablePage, TableSchema } from "../core/tableTypes";
+import {
+  parseCsvBlob,
+  readCsvNumericColumn,
+  readCsvRows,
+  type CsvMetadata,
+  type CsvTable,
+} from "../parsers/csvParser";
 import { summarizeFits, type FitsSummary } from "../parsers/fitsParser";
 import { scanHdus, type HduInfo } from "../parsers/fitsHdus";
 import { readPreview, type Preview } from "../parsers/fitsPreview";
@@ -68,6 +75,7 @@ export interface WorkerResult {
   fileSize: number;
   fits?: FitsSummary;
   fitsError?: string;
+  csv?: CsvMetadata;
 }
 
 export interface WorkerResponse {
@@ -89,6 +97,7 @@ let lastHdus: HduInfo[] = [];
 
 // Parsed table schemas for the current file, keyed by HDU index.
 const tableSchemas = new Map<number, FitsTableSchema>();
+let activeCsv: CsvTable | null = null;
 
 ctx.onmessage = async (event: MessageEvent<WorkerRequest>): Promise<void> => {
   const { id } = event.data;
@@ -120,6 +129,7 @@ async function handleLoad(id: number, file: File): Promise<void> {
   lastFile = null;
   lastHdus = [];
   tableSchemas.clear();
+  activeCsv = null;
   try {
     const { format, reason } = await routeFile(file);
     const result: WorkerResult = {
@@ -138,6 +148,10 @@ async function handleLoad(id: number, file: File): Promise<void> {
       } catch (err) {
         result.fitsError = err instanceof Error ? err.message : String(err);
       }
+    }
+    if (format === "CSV" && !reason.startsWith("gzip:")) {
+      activeCsv = await parseCsvBlob(file, file.name);
+      result.csv = activeCsv.metadata;
     }
     const response: WorkerResponse = { id, ok: true, result };
     ctx.postMessage(response);
@@ -199,11 +213,19 @@ function postFailure(id: number, err: unknown): void {
   ctx.postMessage(response);
 }
 
+/** Return the active CSV for HDU 0, or null when the file is FITS. */
+function csvForHdu(hduIndex: number): CsvTable | null {
+  if (activeCsv === null) return null;
+  if (hduIndex !== 0) throw new Error(`HDU ${hduIndex} not found`);
+  return activeCsv;
+}
+
 async function handleTableSchema(id: number, hduIndex: number): Promise<void> {
   try {
-    const { schema } = getOrParseTableSchema(hduIndex);
-    // toPublicTableSchema strips FITS storage fields before they leave.
-    const tableSchema = toPublicTableSchema(schema);
+    const csv = csvForHdu(hduIndex);
+    const tableSchema = csv
+      ? csv.schema
+      : toPublicTableSchema(getOrParseTableSchema(hduIndex).schema);
     ctx.postMessage({ id, ok: true, tableSchema } satisfies WorkerResponse);
   } catch (err) {
     postFailure(id, err);
@@ -217,8 +239,14 @@ async function handleTablePage(
   count: number,
 ): Promise<void> {
   try {
-    const { file, hdu, schema } = getOrParseTableSchema(hduIndex);
-    const tablePage = await readFitsTableRows(file, hdu, schema, startRow, count);
+    const csv = csvForHdu(hduIndex);
+    let tablePage: TablePage;
+    if (csv) {
+      tablePage = readCsvRows(csv, startRow, count);
+    } else {
+      const { file, hdu, schema } = getOrParseTableSchema(hduIndex);
+      tablePage = await readFitsTableRows(file, hdu, schema, startRow, count);
+    }
     ctx.postMessage({ id, ok: true, tablePage } satisfies WorkerResponse);
   } catch (err) {
     postFailure(id, err);
@@ -231,8 +259,14 @@ async function handleTableColumn(
   colIndex: number,
 ): Promise<void> {
   try {
-    const { file, hdu, schema } = getOrParseTableSchema(hduIndex);
-    const tableColumn = await readFitsNumericColumn(file, hdu, schema, colIndex);
+    const csv = csvForHdu(hduIndex);
+    let tableColumn: Float64Array;
+    if (csv) {
+      tableColumn = readCsvNumericColumn(csv, colIndex);
+    } else {
+      const { file, hdu, schema } = getOrParseTableSchema(hduIndex);
+      tableColumn = await readFitsNumericColumn(file, hdu, schema, colIndex);
+    }
     // Transfer the buffer so the column arrives without a copy.
     ctx.postMessage(
       { id, ok: true, tableColumn } satisfies WorkerResponse,

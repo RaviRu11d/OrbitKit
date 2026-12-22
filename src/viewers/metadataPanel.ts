@@ -1,4 +1,5 @@
 import type { FormatInfo } from "../core/workerManager";
+import type { CsvMetadata } from "../parsers/csvParser";
 import type { HduSummary } from "../parsers/fitsParser";
 
 function formatSize(bytes: number): string {
@@ -13,28 +14,54 @@ function formatSize(bytes: number): string {
   return `${text} ${units[unit]}`;
 }
 
+function addMetaRow(
+  container: HTMLElement,
+  label: string,
+  value: string,
+): void {
+  const row = document.createElement("div");
+  row.className = "meta-row";
+  const key = document.createElement("span");
+  key.className = "meta-key";
+  key.textContent = label;
+  const val = document.createElement("span");
+  val.className = "meta-value";
+  val.textContent = value;
+  row.append(key, val);
+  container.appendChild(row);
+}
+
 /** File-level info block: name, size, format, detection reason. */
 export function renderFileInfo(
   container: HTMLElement,
   info: FormatInfo,
 ): void {
   container.textContent = "";
-  const add = (label: string, value: string): void => {
-    const row = document.createElement("div");
-    row.className = "meta-row";
-    const key = document.createElement("span");
-    key.className = "meta-key";
-    key.textContent = label;
-    const val = document.createElement("span");
-    val.className = "meta-value";
-    val.textContent = value;
-    row.append(key, val);
-    container.appendChild(row);
-  };
-  add("File name", info.fileName);
-  add("Size", formatSize(info.fileSize));
-  add("Format", info.format);
-  add("Reason", info.reason);
+  addMetaRow(container, "File name", info.fileName);
+  addMetaRow(container, "Size", formatSize(info.fileSize));
+  addMetaRow(container, "Format", info.format);
+  addMetaRow(container, "Reason", info.reason);
+}
+
+/** Summary block for a parsed CSV/TSV table in the Metadata pane. */
+export function renderCsvSummary(
+  container: HTMLElement,
+  fileName: string,
+  fileSize: number,
+  metadata: CsvMetadata,
+): void {
+  container.textContent = "";
+  const format = metadata.delimiter === "\t" ? "TSV" : "CSV";
+  const delimiter = metadata.delimiter === "\t" ? "Tab" : "Comma";
+  addMetaRow(container, "File name", fileName);
+  addMetaRow(container, "Size", formatSize(fileSize));
+  addMetaRow(container, "Format", format);
+  addMetaRow(container, "Delimiter", delimiter);
+  addMetaRow(container, "Rows", metadata.rowCount.toLocaleString());
+  addMetaRow(container, "Columns", String(metadata.columnCount));
+  if (metadata.commentLines > 0) {
+    addMetaRow(container, "Comment lines", String(metadata.commentLines));
+  }
 }
 
 interface CardRow {

@@ -7,6 +7,7 @@
 
 import type { Preview } from "../parsers/fitsPreview";
 import type { FitsSummary } from "../parsers/fitsParser";
+import type { CsvMetadata } from "../parsers/csvParser";
 import type { TablePage, TableSchema } from "./tableTypes";
 
 export type { TablePage, TableSchema };
@@ -18,6 +19,7 @@ export interface FormatInfo {
   fileSize: number;
   fits?: FitsSummary;
   fitsError?: string;
+  csv?: CsvMetadata;
 }
 
 /** Table requests served by the worker once a file is loaded. */

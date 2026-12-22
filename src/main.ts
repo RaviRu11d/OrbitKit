@@ -61,7 +61,6 @@ function showError(message: string): void {
 function hideError(): void {
   layout.errorBanner.classList.add('hidden');
 }
-
 function showViewerMessage(text: string, className = ''): void {
   layout.viewer.textContent = '';
   const p = document.createElement('p');
@@ -84,14 +83,12 @@ const hduView = createHduView({
 
 function showResult(info: FormatInfo): void {
   renderFileInfo(layout.fileInfo, info);
-
   if (info.fitsError) {
     showError(info.fitsError);
     hduView.clear();
     showViewerMessage('File identified, but FITS parsing failed.');
     return;
   }
-
   if (info.fits) {
     if (info.fits.hdus.length > 0) {
       hduView.setHdus(info.fits.hdus);
@@ -101,7 +98,10 @@ function showResult(info: FormatInfo): void {
     }
     return;
   }
-
+  if (info.csv) {
+    hduView.showCsv(info, info.csv);
+    return;
+  }
   hduView.clear();
   if (info.reason.startsWith('gzip:')) {
     showViewerMessage('Gzipped FITS is not supported yet.');
@@ -109,7 +109,6 @@ function showResult(info: FormatInfo): void {
   }
   showViewerMessage('File identified. Parsing arrives in a later phase.');
 }
-
 async function handleFile(file: File): Promise<void> {
   hduView.clear();
   showViewerMessage('Loading...', 'loading');

@@ -58,7 +58,7 @@ function looksLikeText(head: Uint8Array): boolean {
 }
 
 function hasCsvExtension(fileName: string): boolean {
-  return /\.(csv|tsv|txt)$/i.test(fileName);
+  return /\.(csv|tsv|tab|txt)$/i.test(fileName);
 }
 
 function decodeHead(head: Uint8Array): string {
@@ -122,14 +122,14 @@ export function sniffFormat(head: Uint8Array, fileName: string): RouteResult {
     if (hasCsvExtension(fileName)) {
       return {
         format: "CSV",
-        reason: `text head and file name "${fileName}" ends in .csv/.tsv/.txt`,
+        reason: `text head and file name "${fileName}" ends in .csv/.tsv/.tab/.txt`,
       };
     }
     return {
       format: "UNKNOWN",
       reason:
         "text head without ECSV/VOTABLE markers and no " +
-        `${BINARY_CHECKS} matched; file name "${fileName}" does not end in .csv/.tsv/.txt`,
+        `${BINARY_CHECKS} matched; file name "${fileName}" does not end in .csv/.tsv/.tab/.txt`,
     };
   } catch (err) {
     // Defensive: sniffing must stay total even in unexpected situations.

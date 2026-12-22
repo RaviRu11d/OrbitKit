@@ -42,6 +42,11 @@ describe("sniffFormat", () => {
     expect(sniffFormat(head, "image.fits").format).toBe("FITS");
   });
 
+  it("keeps FITS magic ahead of a misleading .csv extension", () => {
+    const head = ascii("SIMPLE  =                    T / misnamed table");
+    expect(sniffFormat(head, "table.csv").format).toBe("FITS");
+  });
+
   it("detects HDF5 via \\x89HDF magic (covers NetCDF-4)", () => {
     const head = bytes(
       [0x89, 0x48, 0x44, 0x46],
@@ -101,10 +106,11 @@ describe("sniffFormat", () => {
     expect(sniffFormat(lowercase, "q.xml").format).toBe("VOTABLE");
   });
 
-  it("detects CSV/TSV/TXT by extension when head is text", () => {
+  it("detects CSV/TSV/TAB/TXT by extension when head is text", () => {
     const text = ascii("a,b,c\n1,2,3\n4,5,6\n");
     expect(sniffFormat(text, "data.csv").format).toBe("CSV");
     expect(sniffFormat(text, "data.tsv").format).toBe("CSV");
+    expect(sniffFormat(text, "data.tab").format).toBe("CSV");
     expect(sniffFormat(text, "data.txt").format).toBe("CSV");
   });
 
