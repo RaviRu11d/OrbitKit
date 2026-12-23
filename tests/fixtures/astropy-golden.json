@@ -1,0 +1,492 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "public/samples/starfield_wcs.fits",
+      "hdus": [
+        {
+          "index": 0,
+          "name": "PRIMARY",
+          "kind": "IMAGE",
+          "bitpix": -32,
+          "axes": [
+            64,
+            64
+          ],
+          "min": 85.40681457519531,
+          "max": 1635.010986328125,
+          "finiteCount": 4096,
+          "pixels": [
+            {
+              "x": 0,
+              "y": 0,
+              "value": 114.12165832519531
+            },
+            {
+              "x": 63,
+              "y": 0,
+              "value": 122.09427642822266
+            },
+            {
+              "x": 0,
+              "y": 63,
+              "value": 108.1434555053711
+            },
+            {
+              "x": 63,
+              "y": 63,
+              "value": 117.71269226074219
+            },
+            {
+              "x": 32,
+              "y": 32,
+              "value": 112.35264587402344
+            }
+          ],
+          "wcs": {
+            "points": [
+              {
+                "x": 32,
+                "y": 32,
+                "raDeg": 150.12312198923246,
+                "decDeg": 2.345877777750427
+              },
+              {
+                "x": 1,
+                "y": 1,
+                "raDeg": 150.14035844752712,
+                "decDeg": 2.3286554541478233
+              },
+              {
+                "x": 62,
+                "y": 1,
+                "raDeg": 150.1064415524729,
+                "decDeg": 2.3286554541478233
+              },
+              {
+                "x": 1,
+                "y": 62,
+                "raDeg": 150.140358858393,
+                "decDeg": 2.3625443405913975
+              },
+              {
+                "x": 62,
+                "y": 62,
+                "raDeg": 150.106441141607,
+                "decDeg": 2.3625443405913975
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "path": "public/samples/kepler_lightcurve.fits",
+      "hdus": [
+        {
+          "index": 0,
+          "name": "PRIMARY",
+          "kind": "IMAGE",
+          "bitpix": 8,
+          "axes": []
+        },
+        {
+          "index": 1,
+          "name": "LIGHTCURVE",
+          "kind": "BINTABLE",
+          "bitpix": 8,
+          "axes": [
+            24,
+            150
+          ],
+          "table": {
+            "rowCount": 150,
+            "columns": [
+              {
+                "index": 0,
+                "name": "TIME",
+                "unit": "d",
+                "format": "D"
+              },
+              {
+                "index": 1,
+                "name": "SAP_FLUX",
+                "unit": "e-/s",
+                "format": "E"
+              },
+              {
+                "index": 2,
+                "name": "PDCSAP_FLUX",
+                "unit": "e-/s",
+                "format": "E"
+              },
+              {
+                "index": 3,
+                "name": "PDCSAP_FLUX_ERR",
+                "unit": "e-/s",
+                "format": "E"
+              },
+              {
+                "index": 4,
+                "name": "QUALITY",
+                "unit": "",
+                "format": "J"
+              }
+            ],
+            "rows": [
+              {
+                "row": 0,
+                "values": [
+                  0.25,
+                  9996.9482421875,
+                  10004.12890625,
+                  80.34894561767578,
+                  0
+                ]
+              },
+              {
+                "row": 75,
+                "values": [
+                  1.78255,
+                  10013.39453125,
+                  10003.333984375,
+                  81.55879211425781,
+                  0
+                ]
+              },
+              {
+                "row": 149,
+                "values": [
+                  3.2946660000000003,
+                  9992.0888671875,
+                  10001.576171875,
+                  86.8067855834961,
+                  0
+                ]
+              }
+            ],
+            "numericColumns": [
+              {
+                "index": 0,
+                "name": "TIME",
+                "finiteCount": 150,
+                "nullCount": 0,
+                "min": 0.25,
+                "max": 3.2946660000000003,
+                "samples": [
+                  {
+                    "row": 0,
+                    "value": 0.25
+                  },
+                  {
+                    "row": 75,
+                    "value": 1.78255
+                  },
+                  {
+                    "row": 149,
+                    "value": 3.2946660000000003
+                  }
+                ]
+              },
+              {
+                "index": 1,
+                "name": "SAP_FLUX",
+                "finiteCount": 147,
+                "nullCount": 3,
+                "min": 9882.7880859375,
+                "max": 10039.05078125,
+                "samples": [
+                  {
+                    "row": 0,
+                    "value": 9996.9482421875
+                  },
+                  {
+                    "row": 75,
+                    "value": 10013.39453125
+                  },
+                  {
+                    "row": 149,
+                    "value": 9992.0888671875
+                  }
+                ]
+              },
+              {
+                "index": 2,
+                "name": "PDCSAP_FLUX",
+                "finiteCount": 147,
+                "nullCount": 3,
+                "min": 9904.4033203125,
+                "max": 10021.6533203125,
+                "samples": [
+                  {
+                    "row": 0,
+                    "value": 10004.12890625
+                  },
+                  {
+                    "row": 75,
+                    "value": 10003.333984375
+                  },
+                  {
+                    "row": 149,
+                    "value": 10001.576171875
+                  }
+                ]
+              },
+              {
+                "index": 3,
+                "name": "PDCSAP_FLUX_ERR",
+                "finiteCount": 147,
+                "nullCount": 3,
+                "min": 71.56714630126953,
+                "max": 93.01329040527344,
+                "samples": [
+                  {
+                    "row": 0,
+                    "value": 80.34894561767578
+                  },
+                  {
+                    "row": 75,
+                    "value": 81.55879211425781
+                  },
+                  {
+                    "row": 149,
+                    "value": 86.8067855834961
+                  }
+                ]
+              },
+              {
+                "index": 4,
+                "name": "QUALITY",
+                "finiteCount": 150,
+                "nullCount": 0,
+                "min": 0.0,
+                "max": 128.0,
+                "samples": [
+                  {
+                    "row": 0,
+                    "value": 0
+                  },
+                  {
+                    "row": 75,
+                    "value": 0
+                  },
+                  {
+                    "row": 149,
+                    "value": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "index": 2,
+          "name": "APERTURE",
+          "kind": "IMAGE",
+          "bitpix": -32,
+          "axes": [
+            5,
+            5
+          ],
+          "min": 0.0,
+          "max": 1.0,
+          "finiteCount": 25,
+          "pixels": [
+            {
+              "x": 0,
+              "y": 0,
+              "value": 0.0
+            },
+            {
+              "x": 4,
+              "y": 0,
+              "value": 0.0
+            },
+            {
+              "x": 0,
+              "y": 4,
+              "value": 0.0
+            },
+            {
+              "x": 4,
+              "y": 4,
+              "value": 0.0
+            },
+            {
+              "x": 2,
+              "y": 2,
+              "value": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "tests/fixtures/float32.fits",
+      "hdus": [
+        {
+          "index": 0,
+          "name": "PRIMARY",
+          "kind": "IMAGE",
+          "bitpix": -32,
+          "axes": [
+            2,
+            2
+          ],
+          "min": -2.0,
+          "max": 4.25,
+          "finiteCount": 3,
+          "pixels": [
+            {
+              "x": 0,
+              "y": 0,
+              "value": 1.5
+            },
+            {
+              "x": 1,
+              "y": 0,
+              "value": null
+            },
+            {
+              "x": 0,
+              "y": 1,
+              "value": -2.0
+            },
+            {
+              "x": 1,
+              "y": 1,
+              "value": 4.25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "tests/fixtures/int16-scaled.fits",
+      "hdus": [
+        {
+          "index": 0,
+          "name": "PRIMARY",
+          "kind": "IMAGE",
+          "bitpix": 16,
+          "axes": [
+            4,
+            3
+          ],
+          "min": 10.0,
+          "max": 30.0,
+          "finiteCount": 11,
+          "pixels": [
+            {
+              "x": 0,
+              "y": 0,
+              "value": 10.0
+            },
+            {
+              "x": 3,
+              "y": 0,
+              "value": 16.0
+            },
+            {
+              "x": 0,
+              "y": 2,
+              "value": 26.0
+            },
+            {
+              "x": 3,
+              "y": 2,
+              "value": null
+            },
+            {
+              "x": 2,
+              "y": 1,
+              "value": 22.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "tests/fixtures/uint16.fits",
+      "hdus": [
+        {
+          "index": 0,
+          "name": "PRIMARY",
+          "kind": "IMAGE",
+          "bitpix": 16,
+          "axes": [
+            2,
+            1
+          ],
+          "min": 0.0,
+          "max": 65535.0,
+          "finiteCount": 2,
+          "pixels": [
+            {
+              "x": 0,
+              "y": 0,
+              "value": 0
+            },
+            {
+              "x": 1,
+              "y": 0,
+              "value": 65535
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "tests/fixtures/with-extension.fits",
+      "hdus": [
+        {
+          "index": 0,
+          "name": "PRIMARY",
+          "kind": "IMAGE",
+          "bitpix": 8,
+          "axes": []
+        },
+        {
+          "index": 1,
+          "name": "",
+          "kind": "IMAGE",
+          "bitpix": 8,
+          "axes": [
+            3,
+            2
+          ],
+          "min": 1.0,
+          "max": 6.0,
+          "finiteCount": 6,
+          "pixels": [
+            {
+              "x": 0,
+              "y": 0,
+              "value": 1
+            },
+            {
+              "x": 2,
+              "y": 0,
+              "value": 3
+            },
+            {
+              "x": 0,
+              "y": 1,
+              "value": 4
+            },
+            {
+              "x": 2,
+              "y": 1,
+              "value": 6
+            },
+            {
+              "x": 1,
+              "y": 1,
+              "value": 5
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
