@@ -9,11 +9,9 @@ function initialTheme(): Theme {
       return stored;
     }
   } catch {
-    // Storage can be unavailable; fall through to the OS preference.
+    // Storage can be unavailable; fall through to the default theme.
   }
-  return window.matchMedia("(prefers-color-scheme: dark)").matches
-    ? "dark"
-    : "light";
+  return "dark";
 }
 
 function applyTheme(theme: Theme): void {

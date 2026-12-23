@@ -27,3 +27,4 @@ Thumbs.db
 *.fts
 *.fits.gz
 !tests/fixtures/*.fits
+!public/samples/*.fits

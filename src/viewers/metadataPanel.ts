@@ -1,6 +1,10 @@
 import type { FormatInfo } from "../core/workerManager";
 import type { CsvMetadata } from "../parsers/csvParser";
 import type { HduSummary } from "../parsers/fitsParser";
+import { explainFitsKeyword } from "../utils/fitsGlossary";
+
+const GLOSSARY_HINT =
+  "Hover or click a FITS keyword for a plain-language explanation";
 
 function formatSize(bytes: number): string {
   const units = ["B", "KB", "MB", "GB", "TB"];
@@ -72,8 +76,10 @@ interface CardRow {
 
 /**
  * Renders the selected HDU's header cards as a Keyword/Value/Comment table
- * with a filter input above it. The table is built once per HDU; filtering
- * only toggles a "hidden" class on rows, never rebuilds the DOM.
+ * with a filter input and glossary readout above it. The table is built once
+ * per HDU; filtering only toggles a "hidden" class on rows, never rebuilds
+ * the DOM. Recognized keywords are focusable and explain themselves in the
+ * readout on hover, click, or keyboard focus.
  */
 export function renderCards(container: HTMLElement, hdu: HduSummary): void {
   container.textContent = "";
@@ -83,6 +89,11 @@ export function renderCards(container: HTMLElement, hdu: HduSummary): void {
   filter.className = "card-filter";
   filter.placeholder = "Filter by keyword or value";
   filter.setAttribute("aria-label", "Filter header cards");
+
+  const glossary = document.createElement("p");
+  glossary.className = "kw-glossary";
+  glossary.setAttribute("aria-live", "polite");
+  glossary.textContent = GLOSSARY_HINT;
 
   const table = document.createElement("table");
   table.className = "card-table";
@@ -104,11 +115,31 @@ export function renderCards(container: HTMLElement, hdu: HduSummary): void {
   const rows: CardRow[] = [];
   for (const card of hdu.cards) {
     const tr = document.createElement("tr");
-    for (const text of [card.key, card.value, card.comment]) {
-      const td = document.createElement("td");
-      td.textContent = text;
-      tr.appendChild(td);
+    const explanation = explainFitsKeyword(card.key);
+    const keywordSpan = document.createElement("span");
+    keywordSpan.textContent = card.key;
+    if (explanation !== null) {
+      keywordSpan.className = "kw-known";
     }
+    const keywordCell = document.createElement("td");
+    keywordCell.appendChild(keywordSpan);
+    if (explanation !== null) {
+      tr.tabIndex = 0;
+      tr.title = explanation;
+      const show = (): void => {
+        glossary.textContent =
+          `${card.key.trim().toUpperCase()} — ${explanation}`;
+      };
+      tr.addEventListener("mouseenter", show);
+      tr.addEventListener("focus", show);
+      tr.addEventListener("click", show);
+    }
+    tr.appendChild(keywordCell);
+    const valueCell = document.createElement("td");
+    valueCell.textContent = card.value;
+    const commentCell = document.createElement("td");
+    commentCell.textContent = card.comment;
+    tr.append(valueCell, commentCell);
     tbody.appendChild(tr);
     rows.push({ element: tr, keyword: card.key, value: card.value });
   }
@@ -126,5 +157,5 @@ export function renderCards(container: HTMLElement, hdu: HduSummary): void {
     }
   });
 
-  container.append(filter, tableScroll);
+  container.append(filter, glossary, tableScroll);
 }

@@ -2,6 +2,11 @@ import './style.css';
 import { WorkerManager, type FormatInfo } from './core/workerManager';
 import { renderFileInfo } from './viewers/metadataPanel';
 import { createHduView } from './viewers/hduView';
+import {
+  createHomeView,
+  installWindowFileDrop,
+  type HomeView,
+} from './viewers/homeView';
 import { initThemeToggle } from './core/theme';
 import { registerSW } from 'virtual:pwa-register';
 const manager = new WorkerManager();
@@ -80,6 +85,7 @@ const hduView = createHduView({
   workerManager: manager,
   onError: showError,
 });
+let homeView: HomeView | null = null;
 
 function showResult(info: FormatInfo): void {
   renderFileInfo(layout.fileInfo, info);
@@ -110,6 +116,8 @@ function showResult(info: FormatInfo): void {
   showViewerMessage('File identified. Parsing arrives in a later phase.');
 }
 async function handleFile(file: File): Promise<void> {
+  homeView?.dispose();
+  homeView = null;
   hduView.clear();
   showViewerMessage('Loading...', 'loading');
   try {
@@ -138,6 +146,12 @@ function main(): void {
   initThemeToggle(layout.themeToggle);
   layout.errorDismiss.addEventListener('click', hideError);
   setupFilePicker();
+  homeView = createHomeView({
+    container: layout.viewer,
+    onPickFile: () => layout.fileInput.click(),
+    onOpenFile: (file) => { void handleFile(file); },
+  });
+  installWindowFileDrop((file) => { void handleFile(file); }, () => homeView);
 }
 
 main();
