@@ -3,39 +3,31 @@ import type { CsvMetadata } from "../parsers/csvParser";
 import type { Card } from "../parsers/fitsHeader";
 import type { CardSummary, HduSummary } from "../parsers/fitsParser";
 import type { Preview } from "../parsers/fitsPreview";
+import { createCubeControls, type CubeControls } from "./cubeControls";
 import { renderCards, renderCsvSummary } from "./metadataPanel";
 import { renderPreview } from "./imageViewer";
+import { renderSpectrum } from "./spectrumViewer";
 import { renderTableView } from "./tableViewer";
 import { renderHduList, renderHduSummary } from "./treeSidebar";
 
 /** Largest preview side requested from the worker, in pixels. */
 const PREVIEW_MAX_DIM = 1024;
 
-type TableRequests = Pick<
-  WorkerManager,
-  "getTableSchema" | "getTablePage" | "getTableColumn"
->;
+type TableRequests = Pick<WorkerManager, "getTableSchema" | "getTablePage" | "getTableColumn" | "requestSpectrum">;
 
 export interface HduViewOptions {
-  /** Center pane that shows the selected HDU. */
   viewer: HTMLElement;
-  /** Left pane that shows the clickable HDU list. */
   list: HTMLElement;
-  /** Right pane that shows the selected HDU's header cards. */
   cards: HTMLElement;
-  requestPreview(hduIndex: number, maxDim: number): Promise<Preview>;
+  requestPreview(hduIndex: number, maxDim: number, slice?: number): Promise<Preview>;
   workerManager: TableRequests;
   onError(message: string): void;
 }
 
 export interface HduView {
-  /** Replace the HDU list and show HDU 0; clears any previous view. */
   setHdus(hdus: HduSummary[]): void;
-  /** Show the HDU at `index`: list highlight, header cards, center pane. */
   select(index: number): void;
-  /** Show a parsed CSV/TSV as a single table entry at HDU index 0. */
   showCsv(info: FormatInfo, metadata: CsvMetadata): void;
-  /** Clear all panes and ignore any in-flight preview response. */
   clear(): void;
 }
 
@@ -49,9 +41,22 @@ function headerCards(summaries: readonly CardSummary[]): Card[] {
   }));
 }
 
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 /** IMAGE HDUs drawn as a flat image: exactly two axes and a known BITPIX. */
 function isDrawableImage(hdu: HduSummary): boolean {
   return hdu.kind === "IMAGE" && hdu.axes.length === 2 && hdu.bitpix !== null;
+}
+
+function isCube(hdu: HduSummary): boolean {
+  return hdu.kind === "IMAGE" && hdu.axes.length === 3 &&
+    hdu.axes[0] > 0 && hdu.axes[1] > 0 && hdu.axes[2] > 0;
+}
+
+function isSpectrum(hdu: HduSummary): boolean {
+  return hdu.kind === "IMAGE" && hdu.axes.length === 1 && hdu.axes[0] > 0;
 }
 
 /** BINTABLE/TABLE HDUs are rendered by the paged table viewer. */
@@ -59,22 +64,29 @@ function isTableHdu(hdu: HduSummary): boolean {
   return hdu.kind === "BINTABLE" || hdu.kind === "TABLE";
 }
 
-/** Shown for IMAGE HDUs that are not 2D; data cubes come later. */
+/** Shown for IMAGE layouts this viewer cannot draw. */
 function notDrawableMessage(hdu: HduSummary): string {
-  const axes = hdu.axes.join(" x ");
+  const axes = hdu.axes.length === 0 ? "no axes" : hdu.axes.join(" x ");
   const bits = hdu.bitpix === null ? "" : ` ${hdu.bitpix}`;
-  return `${hdu.kind} ${axes}${bits}. Only 2D images are drawn so far.`;
+  return `${hdu.kind} ${axes}${bits}. Supported IMAGE data: 1D spectra, ` +
+    "2D images, and 3D cubes.";
 }
 
 export function createHduView(options: HduViewOptions): HduView {
   let hdus: HduSummary[] = [];
-  // Bumped on every selection and on clear(); a preview response whose
-  // token is stale is ignored, so late responses for an earlier selection
-  // or an earlier file never reach the pane.
+  // Bumped on every selection and on clear(); stale async responses are ignored.
   let token = 0;
+  // Disconnects the spectrum viewer's ResizeObserver/MutationObserver.
+  let destroySpectrum: (() => void) | null = null;
+
+  function teardownSpectrum(): void {
+    destroySpectrum?.();
+    destroySpectrum = null;
+  }
 
   function clear(): void {
     token++;
+    teardownSpectrum();
     hdus = [];
     options.viewer.textContent = "";
     options.list.textContent = "";
@@ -98,17 +110,11 @@ export function createHduView(options: HduViewOptions): HduView {
   }
 
   /** Mount the existing Table/Plot viewer for an HDU-0-style table source. */
-  function showTable(
-    hduIndex: number,
-    label: string,
-    current: number,
-  ): void {
+  function showTable(hduIndex: number, label: string, current: number): void {
     showLoading("Loading table...");
     options.workerManager.getTableSchema(hduIndex).then(
       (schema) => {
-        if (current !== token) {
-          return;
-        }
+        if (current !== token) return;
         renderTableView(options.viewer, schema, {
           label,
           getPage: (start, count) =>
@@ -118,11 +124,8 @@ export function createHduView(options: HduViewOptions): HduView {
         });
       },
       (error: unknown) => {
-        if (current !== token) {
-          return;
-        }
-        const message =
-          error instanceof Error ? error.message : String(error);
+        if (current !== token) return;
+        const message = messageOf(error);
         if (message !== "superseded") {
           showText(`Could not load table: ${message}`);
           options.onError(message);
@@ -131,59 +134,129 @@ export function createHduView(options: HduViewOptions): HduView {
     );
   }
 
+  /** 3D IMAGE: slice bar above a persistent image host; only the plane changes. */
+  function showCube(hdu: HduSummary, current: number): void {
+    showLoading("Loading cube...");
+    const cards = headerCards(hdu.cards);
+    const label = `${hdu.name} (HDU ${hdu.index})`;
+    options.requestPreview(hdu.index, PREVIEW_MAX_DIM, 0).then(
+      (first) => {
+        if (current !== token) return;
+        const root = document.createElement("div");
+        root.className = "cube-view";
+        const host = document.createElement("div");
+        host.className = "cube-image-host";
+        let generation = 0;
+        let displayed = 0;
+        let controls: CubeControls;
+        const onSliceChange = (next: number): void => {
+          const request = ++generation;
+          options.requestPreview(hdu.index, PREVIEW_MAX_DIM, next).then(
+            (preview) => {
+              if (current !== token || request !== generation) return;
+              displayed = next;
+              // Same host => PreviewViewer stays attached and keeps all controls.
+              renderPreview(host, preview, cards, label);
+            },
+            (error: unknown) => {
+              if (current !== token || request !== generation) return;
+              const message = messageOf(error);
+              if (message === "superseded") return;
+              controls.setSlice(displayed);
+              options.onError(message);
+            },
+          );
+        };
+        controls = createCubeControls({
+          depth: hdu.axes[2],
+          slice: 0,
+          cards,
+          onSliceChange,
+        });
+        root.append(controls.element, host);
+        options.viewer.textContent = "";
+        options.viewer.appendChild(root);
+        renderPreview(host, first, cards, label);
+      },
+      (error: unknown) => {
+        if (current !== token) return;
+        const message = messageOf(error);
+        if (message === "superseded") return;
+        showText(`Could not load cube: ${message}`);
+        options.onError(message);
+      },
+    );
+  }
+
+  /** 1D IMAGE: fetch the spectrum and mount the interactive plot viewer. */
+  function showSpectrum(hdu: HduSummary, current: number): void {
+    showLoading("Loading spectrum...");
+    options.workerManager.requestSpectrum(hdu.index).then(
+      (spectrum) => {
+        if (current !== token) return;
+        const view = renderSpectrum(
+          options.viewer,
+          spectrum,
+          `${hdu.name} (HDU ${hdu.index})`,
+        );
+        destroySpectrum = view.destroy;
+      },
+      (error: unknown) => {
+        if (current !== token) return;
+        const message = messageOf(error);
+        if (message === "superseded") return;
+        showText(`Could not load spectrum: ${message}`);
+        options.onError(message);
+      },
+    );
+  }
+
   function select(index: number): void {
     const hdu = hdus[index];
-    if (hdu === undefined) {
-      return;
-    }
+    if (hdu === undefined) return;
     token++;
     const current = token;
-
+    teardownSpectrum();
     renderHduList(options.list, hdus, index, select);
     renderCards(options.cards, hdu);
 
     if (isDrawableImage(hdu)) {
       showLoading();
-      options
-        .requestPreview(hdu.index, PREVIEW_MAX_DIM)
-        .then(
-          (preview) => {
-            if (current !== token) {
-              return;
-            }
-            renderPreview(
-              options.viewer,
-              preview,
-              headerCards(hdu.cards),
-              `${hdu.name} (HDU ${hdu.index})`,
-            );
-          },
-          (error: unknown) => {
-            if (current !== token) {
-              return;
-            }
-            const message =
-              error instanceof Error ? error.message : String(error);
-            // A new file supersedes in-flight requests; ignore those
-            // quietly, everything else goes to the error banner.
-            if (message !== "superseded") {
-              options.onError(message);
-            }
-          },
-        );
+      options.requestPreview(hdu.index, PREVIEW_MAX_DIM).then(
+        (preview) => {
+          if (current !== token) return;
+          renderPreview(
+            options.viewer,
+            preview,
+            headerCards(hdu.cards),
+            `${hdu.name} (HDU ${hdu.index})`,
+          );
+        },
+        (error: unknown) => {
+          if (current !== token) return;
+          const message = messageOf(error);
+          if (message !== "superseded") options.onError(message);
+        },
+      );
       return;
     }
 
-    if (hdu.kind === "IMAGE" && hdu.axes.length !== 0 && hdu.axes.length !== 2) {
-      showText(notDrawableMessage(hdu));
+    if (isCube(hdu)) {
+      showCube(hdu, current);
       return;
     }
-
+    if (isSpectrum(hdu)) {
+      showSpectrum(hdu, current);
+      return;
+    }
     if (isTableHdu(hdu)) {
       showTable(hdu.index, `${hdu.name} (HDU ${hdu.index})`, current);
       return;
     }
-
+    if (hdu.kind === "IMAGE") {
+      showText(notDrawableMessage(hdu));
+      return;
+    }
     // Empty HDUs keep their current summary.
     renderHduSummary(options.viewer, hdu);
   }
@@ -191,9 +264,7 @@ export function createHduView(options: HduViewOptions): HduView {
   function setHdus(next: HduSummary[]): void {
     clear();
     hdus = next;
-    if (hdus.length > 0) {
-      select(0);
-    }
+    if (hdus.length > 0) select(0);
   }
 
   function showCsv(info: FormatInfo, metadata: CsvMetadata): void {

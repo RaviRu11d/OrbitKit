@@ -6,6 +6,7 @@
  */
 
 import type { Preview } from "../parsers/fitsPreview";
+import type { Spectrum1D } from "../parsers/fitsPixels";
 import type { FitsSummary } from "../parsers/fitsParser";
 import type { CsvMetadata } from "../parsers/csvParser";
 import type { TablePage, TableSchema } from "./tableTypes";
@@ -33,6 +34,7 @@ interface WorkerResponse {
   ok: boolean;
   result?: FormatInfo;
   preview?: Preview;
+  spectrum?: Spectrum1D;
   tableSchema?: TableSchema;
   tablePage?: TablePage;
   tableColumn?: Float64Array;
@@ -41,6 +43,11 @@ interface WorkerResponse {
 
 interface PendingPreview {
   resolve: (preview: Preview) => void;
+  reject: (err: Error) => void;
+}
+
+interface PendingSpectrum {
+  resolve: (spectrum: Spectrum1D) => void;
   reject: (err: Error) => void;
 }
 
@@ -54,6 +61,7 @@ export class WorkerManager {
   #requestId = 0;
   #pendingReject: ((err: Error) => void) | null = null;
   #pendingPreviews = new Map<number, PendingPreview>();
+  #pendingSpectra = new Map<number, PendingSpectrum>();
   #pendingTables = new Map<number, PendingTable>();
 
   loadFile(file: File): Promise<FormatInfo> {
@@ -83,6 +91,19 @@ export class WorkerManager {
             pendingPreview.resolve(data.preview);
           } else {
             pendingPreview.reject(
+              new Error(data.error ?? "worker failed without a message"),
+            );
+          }
+          return;
+        }
+
+        const pendingSpectrum = this.#pendingSpectra.get(data.id);
+        if (pendingSpectrum) {
+          this.#pendingSpectra.delete(data.id);
+          if (data.ok && data.spectrum) {
+            pendingSpectrum.resolve(data.spectrum);
+          } else {
+            pendingSpectrum.reject(
               new Error(data.error ?? "worker failed without a message"),
             );
           }
@@ -125,7 +146,7 @@ export class WorkerManager {
    * with "no file loaded" when nothing is loaded yet, and with "superseded"
    * when a new file is dropped while the request is in flight.
    */
-  requestPreview(hduIndex: number, maxDim: number): Promise<Preview> {
+  requestPreview(hduIndex: number, maxDim: number, slice = 0): Promise<Preview> {
     const worker = this.#worker;
     if (!worker) {
       return Promise.reject(new Error("no file loaded"));
@@ -133,7 +154,20 @@ export class WorkerManager {
     const id = ++this.#requestId;
     return new Promise<Preview>((resolve, reject) => {
       this.#pendingPreviews.set(id, { resolve, reject });
-      worker.postMessage({ id, type: "preview", hduIndex, maxDim });
+      worker.postMessage({ id, type: "preview", hduIndex, maxDim, slice });
+    });
+  }
+
+  /** Extract a 1D IMAGE HDU as a spectrum (values and axis buffers transferred). */
+  requestSpectrum(hduIndex: number): Promise<Spectrum1D> {
+    const worker = this.#worker;
+    if (!worker) {
+      return Promise.reject(new Error("no file loaded"));
+    }
+    const id = ++this.#requestId;
+    return new Promise<Spectrum1D>((resolve, reject) => {
+      this.#pendingSpectra.set(id, { resolve, reject });
+      worker.postMessage({ id, type: "spectrum", hduIndex });
     });
   }
 
@@ -206,11 +240,15 @@ export class WorkerManager {
       for (const pending of this.#pendingPreviews.values()) {
         pending.reject(err);
       }
+      for (const pending of this.#pendingSpectra.values()) {
+        pending.reject(err);
+      }
       for (const pending of this.#pendingTables.values()) {
         pending.reject(err);
       }
     }
     this.#pendingPreviews.clear();
+    this.#pendingSpectra.clear();
     this.#pendingTables.clear();
   }
 }

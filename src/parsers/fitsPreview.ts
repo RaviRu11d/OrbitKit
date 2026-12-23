@@ -41,6 +41,9 @@ export async function readPreview(
   slice = 0,
 ): Promise<Preview> {
   const info = getImageInfo(hdu); // throws for non-image HDUs
+  // Clamp the requested plane so UI scrubbing never reads outside the cube.
+  const requested = Number.isFinite(slice) ? Math.trunc(slice) : 0;
+  const safeSlice = Math.min(Math.max(requested, 0), Math.max(0, info.depth - 1));
   const srcWidth = info.width;
   const srcHeight = info.height;
   const step = Math.max(1, Math.ceil(Math.max(srcWidth, srcHeight) / maxDim));
@@ -50,7 +53,7 @@ export async function readPreview(
 
   // Read one full row at a time so memory stays proportional to the width.
   for (let row = 0; row < height; row++) {
-    const region = await readRegion(file, hdu, 0, row * step, srcWidth, 1, slice);
+    const region = await readRegion(file, hdu, 0, row * step, srcWidth, 1, safeSlice);
     const scaled = applyScaling(region, info);
     for (let col = 0; col < width; col++) {
       data[row * width + col] = scaled[col * step];

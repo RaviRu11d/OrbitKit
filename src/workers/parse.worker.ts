@@ -19,6 +19,7 @@ import {
 import { summarizeFits, type FitsSummary } from "../parsers/fitsParser";
 import { scanHdus, type HduInfo } from "../parsers/fitsHdus";
 import { readPreview, type Preview } from "../parsers/fitsPreview";
+import { readSpectrum1D, type Spectrum1D } from "../parsers/fitsPixels";
 import {
   parseFitsTableSchema,
   readFitsNumericColumn,
@@ -38,32 +39,22 @@ export interface PreviewRequest {
   type: "preview";
   hduIndex: number;
   maxDim: number;
+  slice?: number;
 }
 
-export interface TableSchemaRequest {
-  id: number;
-  type: "tableSchema";
-  hduIndex: number;
-}
-
+export interface SpectrumRequest { id: number; type: "spectrum"; hduIndex: number; }
+export interface TableSchemaRequest { id: number; type: "tableSchema"; hduIndex: number; }
 export interface TablePageRequest {
-  id: number;
-  type: "tablePage";
-  hduIndex: number;
-  startRow: number;
-  count: number;
+  id: number; type: "tablePage"; hduIndex: number; startRow: number; count: number;
 }
-
 export interface TableColumnRequest {
-  id: number;
-  type: "tableColumn";
-  hduIndex: number;
-  colIndex: number;
+  id: number; type: "tableColumn"; hduIndex: number; colIndex: number;
 }
 
 export type WorkerRequest =
   | LoadRequest
   | PreviewRequest
+  | SpectrumRequest
   | TableSchemaRequest
   | TablePageRequest
   | TableColumnRequest;
@@ -83,6 +74,7 @@ export interface WorkerResponse {
   ok: boolean;
   result?: WorkerResult;
   preview?: Preview;
+  spectrum?: Spectrum1D;
   tableSchema?: TableSchema;
   tablePage?: TablePage;
   tableColumn?: Float64Array;
@@ -103,7 +95,10 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>): Promise<void> => {
   const { id } = event.data;
   switch (event.data.type) {
     case "preview":
-      await handlePreview(id, event.data.hduIndex, event.data.maxDim);
+      await handlePreview(id, event.data.hduIndex, event.data.maxDim, event.data.slice ?? 0);
+      return;
+    case "spectrum":
+      await handleSpectrum(id, event.data.hduIndex);
       return;
     case "tableSchema":
       await handleTableSchema(id, event.data.hduIndex);
@@ -164,6 +159,7 @@ async function handlePreview(
   id: number,
   hduIndex: number,
   maxDim: number,
+  slice: number,
 ): Promise<void> {
   try {
     if (!lastFile) {
@@ -173,9 +169,24 @@ async function handlePreview(
     if (!hdu) {
       throw new Error(`HDU ${hduIndex} not found`);
     }
-    const preview = await readPreview(lastFile, hdu, maxDim);
+    const preview = await readPreview(lastFile, hdu, maxDim, slice);
     const response: WorkerResponse = { id, ok: true, preview };
     ctx.postMessage(response, [preview.data.buffer]);
+  } catch (err) {
+    postFailure(id, err);
+  }
+}
+
+async function handleSpectrum(id: number, hduIndex: number): Promise<void> {
+  try {
+    if (!lastFile) throw new Error("no file loaded");
+    const hdu = lastHdus[hduIndex];
+    if (!hdu) throw new Error(`HDU ${hduIndex} not found`);
+    const spectrum = await readSpectrum1D(lastFile, hdu, hdu.cards);
+    ctx.postMessage(
+      { id, ok: true, spectrum } satisfies WorkerResponse,
+      [spectrum.values.buffer, spectrum.axis.buffer],
+    );
   } catch (err) {
     postFailure(id, err);
   }
