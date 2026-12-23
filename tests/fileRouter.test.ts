@@ -78,9 +78,40 @@ describe("sniffFormat", () => {
     }
   });
 
-  it("detects GZIP via 0x1f 0x8b", () => {
+  it("routes gzip-magic .fits.gz/.fit.gz/.fts.gz/.fz.gz as gzip FITS", () => {
     const head = bytes([0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00]);
-    expect(sniffFormat(head, "table.fits.gz").format).toBe("GZIP");
+    for (const name of [
+      "table.fits.gz",
+      "TABLE.FIT.GZ",
+      "image.fts.gz",
+      "cube.fz.gz",
+    ]) {
+      const r = sniffFormat(head, name);
+      expect(r.format).toBe("FITS");
+      expect(r.compression).toBe("gzip");
+      expect(r.reason).toContain(".fits.gz");
+    }
+  });
+
+  it("routes .fz tile-compressed FITS via SIMPLE magic as uncompressed FITS", () => {
+    const head = ascii("SIMPLE  =                    T / tile-compressed FITS");
+    const r = sniffFormat(head, "image.fits.fz");
+    expect(r.format).toBe("FITS");
+    expect(r.compression).toBeUndefined();
+    expect(sniffFormat(head, "image.fz").format).toBe("FITS");
+  });
+
+  it("rejects gzip-magic files without a FITS-gz extension honestly", () => {
+    const head = bytes([0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00]);
+    for (const name of ["data.gz", "archive.tar.gz", "table.csv.gz"]) {
+      const r = sniffFormat(head, name);
+      expect(r.format).toBe("UNKNOWN");
+      expect(r.compression).toBeUndefined();
+      // Must not start with "gzip:" so main.ts does not show the stale
+      // "Gzipped FITS is not supported yet." message.
+      expect(r.reason.startsWith("gzip:")).toBe(false);
+      expect(r.reason).toContain(".fits.gz/.fit.gz/.fts.gz/.fz.gz");
+    }
   });
 
   it("detects ECSV from the first line '# %ECSV'", () => {

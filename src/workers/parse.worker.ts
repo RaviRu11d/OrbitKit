@@ -16,6 +16,7 @@ import {
   type CsvMetadata,
   type CsvTable,
 } from "../parsers/csvParser";
+import { decompressGzipFits } from "../parsers/gzipFits";
 import { summarizeFits, type FitsSummary } from "../parsers/fitsParser";
 import { scanHdus, type HduInfo } from "../parsers/fitsHdus";
 import { readPreview, type Preview } from "../parsers/fitsPreview";
@@ -84,7 +85,7 @@ export interface WorkerResponse {
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 
 // State from the most recent load, kept for preview and table requests.
-let lastFile: File | null = null;
+let lastFile: Blob | null = null;
 let lastHdus: HduInfo[] = [];
 
 // Parsed table schemas for the current file, keyed by HDU index.
@@ -126,25 +127,29 @@ async function handleLoad(id: number, file: File): Promise<void> {
   tableSchemas.clear();
   activeCsv = null;
   try {
-    const { format, reason } = await routeFile(file);
+    const { format, reason, compression } = await routeFile(file);
     const result: WorkerResult = {
       format,
       reason,
       fileName: file.name,
       fileSize: file.size,
     };
-    // Gzipped FITS is not supported yet: skip the summary when the route
-    // came out of a gzip decompression sniff.
-    if (format === "FITS" && !reason.startsWith("gzip:")) {
+    if (format === "FITS") {
       try {
-        lastFile = file;
-        lastHdus = await scanHdus(file);
-        result.fits = await summarizeFits(file);
+        let source: Blob = file;
+        if (compression === "gzip") {
+          const unpacked = await decompressGzipFits(file);
+          source = unpacked.blob;
+          result.reason += `; gzip decompressed to ${unpacked.uncompressedBytes} bytes`;
+        }
+        lastFile = source;
+        lastHdus = await scanHdus(source);
+        result.fits = await summarizeFits(source);
       } catch (err) {
         result.fitsError = err instanceof Error ? err.message : String(err);
       }
     }
-    if (format === "CSV" && !reason.startsWith("gzip:")) {
+    if (format === "CSV") {
       activeCsv = await parseCsvBlob(file, file.name);
       result.csv = activeCsv.metadata;
     }
@@ -194,7 +199,7 @@ async function handleSpectrum(id: number, hduIndex: number): Promise<void> {
 
 /** Look up the cached table schema for an HDU, parsing it on first use. */
 function getOrParseTableSchema(hduIndex: number): {
-  file: File;
+  file: Blob;
   hdu: HduInfo;
   schema: FitsTableSchema;
 } {

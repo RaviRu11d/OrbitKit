@@ -1,5 +1,10 @@
 import type { HduSummary } from "../parsers/fitsParser";
 
+/** Short badge label; tile-compressed images show COMPRESSED. */
+function kindLabel(hdu: HduSummary): string {
+  return hdu.kind === "COMPRESSED_IMAGE" ? "COMPRESSED" : hdu.kind;
+}
+
 /** True for the two table kinds, which describe rows and columns. */
 function isTable(hdu: HduSummary): boolean {
   return hdu.kind === "BINTABLE" || hdu.kind === "TABLE";
@@ -58,7 +63,7 @@ export function renderHduList(
 
     const kind = document.createElement("span");
     kind.className = "hdu-kind";
-    kind.textContent = hdu.kind;
+    kind.textContent = kindLabel(hdu);
 
     const size = document.createElement("span");
     size.className = "hdu-size";
@@ -90,7 +95,7 @@ export function renderHduSummary(
   } else if (hdu.axes.length === 0) {
     text = "No data in this HDU";
   } else {
-    const parts = [hdu.kind, hdu.axes.join(" x ")];
+    const parts = [kindLabel(hdu), hdu.axes.join(" x ")];
     if (hdu.bitpix !== null) parts.push(String(hdu.bitpix));
     text = parts.filter((part) => part !== "").join(" ");
   }

@@ -3,6 +3,9 @@ import type { CsvMetadata } from "../parsers/csvParser";
 import type { Card } from "../parsers/fitsHeader";
 import type { CardSummary, HduSummary } from "../parsers/fitsParser";
 import type { Preview } from "../parsers/fitsPreview";
+import {
+  renderCompressedImagePanel, renderHeaderOnlyNotice, renderNotDrawableImageNotice,
+} from "./compressedImageView";
 import { createCubeControls, type CubeControls } from "./cubeControls";
 import { renderCards, renderCsvSummary } from "./metadataPanel";
 import { renderPreview } from "./imageViewer";
@@ -62,14 +65,6 @@ function isSpectrum(hdu: HduSummary): boolean {
 /** BINTABLE/TABLE HDUs are rendered by the paged table viewer. */
 function isTableHdu(hdu: HduSummary): boolean {
   return hdu.kind === "BINTABLE" || hdu.kind === "TABLE";
-}
-
-/** Shown for IMAGE layouts this viewer cannot draw. */
-function notDrawableMessage(hdu: HduSummary): string {
-  const axes = hdu.axes.length === 0 ? "no axes" : hdu.axes.join(" x ");
-  const bits = hdu.bitpix === null ? "" : ` ${hdu.bitpix}`;
-  return `${hdu.kind} ${axes}${bits}. Supported IMAGE data: 1D spectra, ` +
-    "2D images, and 3D cubes.";
 }
 
 export function createHduView(options: HduViewOptions): HduView {
@@ -220,6 +215,11 @@ export function createHduView(options: HduViewOptions): HduView {
     renderHduList(options.list, hdus, index, select);
     renderCards(options.cards, hdu);
 
+    // Tile-compressed images are never loaded as tables or raw pixels.
+    if (hdu.kind === "COMPRESSED_IMAGE") {
+      renderCompressedImagePanel(options.viewer, hdu);
+      return;
+    }
     if (isDrawableImage(hdu)) {
       showLoading();
       options.requestPreview(hdu.index, PREVIEW_MAX_DIM).then(
@@ -254,7 +254,8 @@ export function createHduView(options: HduViewOptions): HduView {
       return;
     }
     if (hdu.kind === "IMAGE") {
-      showText(notDrawableMessage(hdu));
+      if (hdu.axes.length === 0) renderHeaderOnlyNotice(options.viewer);
+      else renderNotDrawableImageNotice(options.viewer, hdu);
       return;
     }
     // Empty HDUs keep their current summary.

@@ -17,7 +17,24 @@ const MAX_HEADER_BLOCKS = 1000;
 
 /** HDU type as reported by kind. Index 0 is always IMAGE; extensions are
  *  mapped from the trimmed XTENSION keyword value. */
-export type HduKind = "IMAGE" | "BINTABLE" | "TABLE" | "UNKNOWN";
+export type HduKind =
+  | "IMAGE"
+  | "BINTABLE"
+  | "TABLE"
+  | "COMPRESSED_IMAGE"
+  | "UNKNOWN";
+
+/** Tile-compression metadata from a BINTABLE extension with ZIMAGE = T. */
+export interface CompressedImageInfo {
+  /** ZCMPTYPE codec name (e.g. RICE_1, GZIP_1), or "UNKNOWN". */
+  zcmptype: string;
+  /** ZBITPIX value, or null when absent/unparsable. */
+  zbitpix: number | null;
+  /** Uncompressed image shape [ZNAXIS1, ZNAXIS2, ...]. */
+  zshape: number[];
+  /** Tile dimensions [ZTILE1, ZTILE2, ...]; empty when absent. */
+  ztile: number[];
+}
 
 /** Static description of one HDU: where its header and data live on disk and
  *  what the data layout is. No pixel bytes are read. */
@@ -36,10 +53,12 @@ export interface HduInfo {
   dataBytes: number;
   /** dataBytes rounded up to a multiple of FITS_BLOCK_SIZE. */
   paddedDataBytes: number;
-  /** BITPIX keyword value, or null when absent/unparsable. */
+  /** BITPIX keyword value (for compressed images: ZBITPIX), or null. */
   bitpix: number | null;
-  /** NAXIS1..NAXISn values; empty when NAXIS is 0 or absent. */
+  /** NAXIS1..NAXISn values (for compressed images: ZNAXIS1..n / zshape). */
   axes: number[];
+  /** Tile-compression metadata; present only for COMPRESSED_IMAGE HDUs. */
+  compression?: CompressedImageInfo;
   /** True when the data section extends past the end of the file. */
   truncated: boolean;
   /** Parsed header cards, in file order. */
@@ -58,15 +77,52 @@ function intKeyword(
   return typeof value === "number" && Number.isFinite(value) ? value : whenMissing;
 }
 
-/** Collect NAXIS1..NAXISn; a missing axis counts as 0. Capped at the FITS
- *  maximum of 999 axes so corrupt headers cannot spin for ages. */
-function readAxes(keywords: Record<string, CardValue>): number[] {
-  const naxis = Math.min(Math.max(intKeyword(keywords, "NAXIS", 0), 0), 999);
-  const axes: number[] = [];
-  for (let i = 1; i <= naxis; i++) {
-    axes.push(intKeyword(keywords, `NAXIS${i}`, 0));
+/** Collect KEY1..KEYn integer values; missing values count as 0. Capped at
+ *  the FITS maximum of 999 axes so corrupt headers cannot spin for ages. */
+function readNumbered(
+  keywords: Record<string, CardValue>,
+  prefix: string,
+  count: number,
+): number[] {
+  const max = Math.min(Math.max(count, 0), 999);
+  const values: number[] = [];
+  for (let i = 1; i <= max; i++) {
+    values.push(intKeyword(keywords, `${prefix}${i}`, 0));
   }
-  return axes;
+  return values;
+}
+
+/** Collect NAXIS1..NAXISn; a missing axis counts as 0. */
+function readAxes(keywords: Record<string, CardValue>): number[] {
+  return readNumbered(keywords, "NAXIS", intKeyword(keywords, "NAXIS", 0));
+}
+
+/** Tile-compression keywords for a ZIMAGE = T BINTABLE extension. */
+function compressionInfo(
+  keywords: Record<string, CardValue>,
+): CompressedImageInfo {
+  const rawType = keywords["ZCMPTYPE"];
+  const zcmptype =
+    typeof rawType === "string" && rawType.trim() !== ""
+      ? rawType.trim()
+      : "UNKNOWN";
+  const rawBitpix = keywords["ZBITPIX"];
+  const zbitpix =
+    typeof rawBitpix === "number" && Number.isFinite(rawBitpix)
+      ? rawBitpix
+      : null;
+  const zshape = readNumbered(
+    keywords,
+    "ZNAXIS",
+    intKeyword(keywords, "ZNAXIS", 0),
+  );
+  const tiles = readNumbered(keywords, "ZTILE", zshape.length);
+  return {
+    zcmptype,
+    zbitpix,
+    zshape,
+    ztile: tiles.some((tile) => tile !== 0) ? tiles : [],
+  };
 }
 
 /** Data size per the contract; 0 when there are no axes or no usable BITPIX. */
@@ -93,7 +149,10 @@ function kindFor(index: number, keywords: Record<string, CardValue>): HduKind {
   }
   const xtension = keywords["XTENSION"];
   const name = typeof xtension === "string" ? xtension.trim() : "";
-  if (name === "IMAGE" || name === "BINTABLE" || name === "TABLE") {
+  if (name === "BINTABLE") {
+    return keywords["ZIMAGE"] === true ? "COMPRESSED_IMAGE" : "BINTABLE";
+  }
+  if (name === "IMAGE" || name === "TABLE") {
     return name;
   }
   return "UNKNOWN";
@@ -196,6 +255,8 @@ export async function scanHdus(file: Blob): Promise<HduInfo[]> {
     const bitpixValue = keywords["BITPIX"];
     const bitpix = typeof bitpixValue === "number" ? bitpixValue : null;
     const axes = readAxes(keywords);
+    // Physical data size uses the real BINTABLE keywords (NAXIS/PCOUNT), so
+    // stepping to the next HDU stays exact for tile-compressed extensions.
     const dataBytes = computeDataBytes(
       bitpix,
       intKeyword(keywords, "GCOUNT", 1),
@@ -205,17 +266,23 @@ export async function scanHdus(file: Blob): Promise<HduInfo[]> {
     const paddedDataBytes =
       Math.ceil(dataBytes / FITS_BLOCK_SIZE) * FITS_BLOCK_SIZE;
     const dataStart = position + headerBytes;
+    const kind = kindFor(index, keywords);
+    const compression =
+      kind === "COMPRESSED_IMAGE" ? compressionInfo(keywords) : undefined;
 
     hdus.push({
       index,
-      kind: kindFor(index, keywords),
+      kind,
       headerStart: position,
       headerBytes,
       dataStart,
       dataBytes,
       paddedDataBytes,
-      bitpix,
-      axes,
+      // Compressed images report the uncompressed shape/bit depth for display;
+      // dataBytes above still describes the physical BINTABLE storage.
+      bitpix: compression !== undefined ? compression.zbitpix : bitpix,
+      axes: compression !== undefined ? compression.zshape : axes,
+      ...(compression !== undefined ? { compression } : {}),
       truncated: dataStart + dataBytes > file.size,
       cards,
       keywords,

@@ -126,4 +126,88 @@ describe("scanHdu", () => {
       "FITS header has no END card",
     );
   });
+
+  it("classifies ZIMAGE=T BINTABLE as a compressed image and keeps PCOUNT stepping", async () => {
+    const primary = headerBlock([
+      "SIMPLE  =                    T",
+      "BITPIX  =                    8",
+      "NAXIS   =                    0",
+    ]);
+    const compressed = headerBlock([
+      "XTENSION= 'BINTABLE'           / tile-compressed image extension",
+      "BITPIX  =                    8",
+      "NAXIS   =                    2",
+      "NAXIS1  =                   10",
+      "NAXIS2  =                    4",
+      "PCOUNT  =                  100",
+      "GCOUNT  =                    1",
+      "TFIELDS =                    1",
+      "ZIMAGE  =                    T",
+      "ZCMPTYPE= 'RICE_1'",
+      "ZBITPIX =                   16",
+      "ZNAXIS  =                    2",
+      "ZNAXIS1 =                 1024",
+      "ZNAXIS2 =                  512",
+      "ZTILE1  =                 1024",
+      "ZTILE2  =                   16",
+    ]);
+    const third = headerBlock([
+      "XTENSION= 'IMAGE'",
+      "BITPIX  =                   16",
+      "NAXIS   =                    2",
+      "NAXIS1  =                    2",
+      "NAXIS2  =                    2",
+    ]);
+    // Two padded data blocks: the compressed BINTABLE's (PCOUNT + heap) and
+    // the third HDU's 8-byte image data.
+    const hdus = await scanHdus(
+      blobOf([primary, compressed, new Uint8Array(2880), third, new Uint8Array(2880)]),
+    );
+    expect(hdus).toHaveLength(3);
+
+    const tile = hdus[1];
+    expect(tile.kind).toBe("COMPRESSED_IMAGE");
+    expect(tile.compression).toEqual({
+      zcmptype: "RICE_1",
+      zbitpix: 16,
+      zshape: [1024, 512],
+      ztile: [1024, 16],
+    });
+    // Display shape/bit depth follow the uncompressed image.
+    expect(tile.axes).toEqual([1024, 512]);
+    expect(tile.bitpix).toBe(16);
+    // Physical size includes the heap: 1 * (100 + 10*4) = 140 bytes -> 2880.
+    expect(tile.dataBytes).toBe(140);
+    expect(tile.paddedDataBytes).toBe(2880);
+
+    // Stepping past the tile HDU lands exactly on the third HDU.
+    const image = hdus[2];
+    expect(image.kind).toBe("IMAGE");
+    expect(image.index).toBe(2);
+    expect(image.headerStart).toBe(tile.dataStart + 2880);
+    expect(image.axes).toEqual([2, 2]);
+    expect(image.truncated).toBe(false);
+  });
+
+  it("keeps ordinary BINTABLE HDUs as BINTABLE without compression info", async () => {
+    const primary = headerBlock([
+      "SIMPLE  =                    T",
+      "BITPIX  =                    8",
+      "NAXIS   =                    0",
+    ]);
+    const bintable = headerBlock([
+      "XTENSION= 'BINTABLE'",
+      "BITPIX  =                    8",
+      "NAXIS   =                    2",
+      "NAXIS1  =                    0",
+      "NAXIS2  =                    0",
+      "PCOUNT  =                    0",
+      "GCOUNT  =                    1",
+      "TFIELDS =                    1",
+    ]);
+    const hdus = await scanHdus(blobOf([primary, bintable]));
+    expect(hdus).toHaveLength(2);
+    expect(hdus[1].kind).toBe("BINTABLE");
+    expect(hdus[1].compression).toBeUndefined();
+  });
 });

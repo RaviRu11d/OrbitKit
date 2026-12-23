@@ -19,6 +19,8 @@ export type RouteFormat =
 export interface RouteResult {
   format: RouteFormat;
   reason: string;
+  /** Set when the file is gzip-compressed FITS and must be decompressed first. */
+  compression?: "gzip";
 }
 
 /** Description of the binary checks, reused in UNKNOWN reasons. */
@@ -26,6 +28,8 @@ const BINARY_CHECKS = "FITS/HDF5/NETCDF3/GEOTIFF/GZIP magic bytes";
 
 const HDF5_MAGIC = [0x89, 0x48, 0x44, 0x46]; // \x89HDF
 const GZIP_MAGIC = [0x1f, 0x8b];
+/** FITS file names that may be gzip-compressed. */
+const FITS_GZIP_NAME = /\.(fits|fit|fts|fz)\.gz$/i;
 
 /** Classic TIFF (little/big endian) and BigTIFF signatures. */
 const TIFF_MAGICS: ReadonlyArray<{ bytes: readonly number[]; label: string }> = [
@@ -100,7 +104,19 @@ export function sniffFormat(head: Uint8Array, fileName: string): RouteResult {
       }
     }
     if (startsWithBytes(head, GZIP_MAGIC)) {
-      return { format: "GZIP", reason: "head starts with \\x1f\\x8b (gzip)" };
+      if (FITS_GZIP_NAME.test(fileName)) {
+        return {
+          format: "FITS",
+          compression: "gzip",
+          reason: `head starts with \\x1f\\x8b (gzip) and name "${fileName}" ends in .fits.gz/.fit.gz/.fts.gz/.fz.gz`,
+        };
+      }
+      return {
+        format: "UNKNOWN",
+        reason:
+          `gzip magic \\x1f\\x8b found but name "${fileName}" does not end in ` +
+          ".fits.gz/.fit.gz/.fts.gz/.fz.gz; only gzip-compressed FITS is supported",
+      };
     }
 
     // 2. Text formats. The extension is only a tiebreaker for CSV.
@@ -139,59 +155,16 @@ export function sniffFormat(head: Uint8Array, fileName: string): RouteResult {
 }
 
 /**
- * Route a dropped file: read its first 4096 bytes, sniff them, and if the
- * result is GZIP transparently decompress and re-sniff the contents.
+ * Route a dropped file: read its first 4096 bytes and sniff them. Compression
+ * is reported via RouteResult.compression so the parse worker can decompress
+ * gzipped FITS before scanning.
  */
 export async function routeFile(file: File): Promise<RouteResult> {
   try {
     const head = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
-    const result = sniffFormat(head, file.name);
-    if (result.format !== "GZIP") {
-      return result;
-    }
-    return await sniffGzipContents(file);
+    return sniffFormat(head, file.name);
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     return { format: "UNKNOWN", reason: `could not read file: ${detail}` };
-  }
-}
-
-/**
- * Decompress a gzip File with DecompressionStream, read only the first 4096
- * decompressed bytes, cancel the stream, and sniff what is left. The file
- * name loses a trailing ".gz" for the inner sniff.
- */
-async function sniffGzipContents(file: File): Promise<RouteResult> {
-  const baseName = file.name.toLowerCase().endsWith(".gz")
-    ? file.name.slice(0, -3)
-    : file.name;
-  try {
-    const stream = file.stream().pipeThrough(new DecompressionStream("gzip"));
-    const reader = stream.getReader();
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    while (total < 4096) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      total += value.byteLength;
-    }
-    // Stop pulling bytes once we have enough; cancel propagates upstream.
-    await reader.cancel().catch(() => undefined);
-
-    const head = new Uint8Array(Math.min(total, 4096));
-    let offset = 0;
-    for (const chunk of chunks) {
-      const n = Math.min(chunk.byteLength, head.length - offset);
-      head.set(chunk.subarray(0, n), offset);
-      offset += n;
-      if (offset >= head.length) break;
-    }
-
-    const inner = sniffFormat(head, baseName);
-    return { format: inner.format, reason: `gzip: ${inner.reason}` };
-  } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
-    return { format: "UNKNOWN", reason: `gzip decompression failed: ${detail}` };
   }
 }

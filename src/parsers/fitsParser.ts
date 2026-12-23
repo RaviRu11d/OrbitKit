@@ -8,7 +8,7 @@
  */
 
 import { type Card, type CardValue } from "./fitsHeader";
-import { scanHdus } from "./fitsHdus";
+import { type CompressedImageInfo, scanHdus } from "./fitsHdus";
 
 /** Plain-text view of one header card. */
 export interface CardSummary {
@@ -27,11 +27,13 @@ export interface HduSummary {
   /** EXTNAME value when present, else "Primary" / "HDU <index>". */
   name: string;
   /** HDU type. */
-  kind: "IMAGE" | "BINTABLE" | "TABLE" | "UNKNOWN";
-  /** BITPIX value, or null when absent/unparsable. */
+  kind: "IMAGE" | "BINTABLE" | "TABLE" | "COMPRESSED_IMAGE" | "UNKNOWN";
+  /** BITPIX value (for compressed images: ZBITPIX), or null. */
   bitpix: number | null;
-  /** NAXIS1..NAXISn values. */
+  /** NAXIS1..NAXISn values (for compressed images: uncompressed zshape). */
   axes: number[];
+  /** Tile-compression metadata; present only for COMPRESSED_IMAGE HDUs. */
+  compression?: CompressedImageInfo;
   /** Unpadded data size per the contract. */
   dataBytes: number;
   /** True when the data section runs past the end of the file. */
@@ -91,6 +93,7 @@ export async function summarizeFits(file: Blob): Promise<FitsSummary> {
       kind: hdu.kind,
       bitpix: hdu.bitpix,
       axes: hdu.axes,
+      ...(hdu.compression !== undefined ? { compression: hdu.compression } : {}),
       dataBytes: hdu.dataBytes,
       truncated: hdu.truncated,
       cards: toCardSummaries(hdu.cards),
