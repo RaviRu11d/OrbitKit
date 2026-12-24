@@ -1,5 +1,6 @@
 import type { FormatInfo } from "../core/workerManager";
 import type { CsvMetadata } from "../parsers/csvParser";
+import type { EcsvSummary } from "../parsers/ecsvParser";
 import type { HduSummary } from "../parsers/fitsParser";
 import { explainFitsKeyword } from "../utils/fitsGlossary";
 
@@ -48,12 +49,81 @@ export function renderFileInfo(
   addMetaRow(container, "Reason", info.reason);
 }
 
-/** Unified summary block for a parsed CSV/TSV table in the Metadata pane. */
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function isEcsvSummary(metadata: CsvMetadata): metadata is CsvMetadata & EcsvSummary {
+  return "ecsvVersion" in metadata;
+}
+
+function renderEcsvSummary(
+  container: HTMLElement,
+  info: FormatInfo,
+  metadata: CsvMetadata & EcsvSummary,
+): void {
+  container.textContent = "";
+  addMetaRow(container, "File name", info.fileName);
+  addMetaRow(container, "Size", formatSize(info.fileSize));
+  addMetaRow(container, "Format", `ECSV ${metadata.ecsvVersion}`);
+  addMetaRow(container, "Delimiter", metadata.delimiter === "," ? "Comma (,)" : "Space");
+  addMetaRow(container, "Rows", metadata.rowCount.toLocaleString());
+  addMetaRow(container, "Columns", String(metadata.columnCount));
+  if (metadata.schema !== "") addMetaRow(container, "Schema", metadata.schema);
+  addMetaRow(container, "Reason", info.reason);
+
+  const extras = el("div", "ecsv-extras");
+  if (metadata.tableMeta.length > 0) {
+    const details = el("details", "ecsv-details");
+    details.appendChild(
+      el("summary", "ecsv-details-title", `Table Metadata (${metadata.tableMeta.length})`),
+    );
+    const body = el("div", "ecsv-meta-list");
+    for (const entry of metadata.tableMeta) addMetaRow(body, entry.key, entry.value);
+    details.appendChild(body);
+    extras.appendChild(details);
+  }
+  if (metadata.columnSpecs.length > 0) {
+    const details = el("details", "ecsv-details");
+    details.appendChild(
+      el("summary", "ecsv-details-title", `Column Schema (${metadata.columnSpecs.length})`),
+    );
+    const list = el("ul", "ecsv-schema-list");
+    for (const column of metadata.columnSpecs) {
+      const item = el("li", "ecsv-column");
+      const head = el("div", "ecsv-column-head");
+      head.append(
+        el("span", "ecsv-column-name", column.name),
+        el("span", "ecsv-column-type", column.datatype),
+      );
+      item.appendChild(head);
+      if (column.unit !== "") item.appendChild(el("div", "ecsv-column-unit", `Unit: ${column.unit}`));
+      if (column.description !== "") item.appendChild(el("div", "ecsv-column-desc", column.description));
+      list.appendChild(item);
+    }
+    details.appendChild(list);
+    extras.appendChild(details);
+  }
+  if (extras.childElementCount > 0) container.appendChild(extras);
+}
+
+/** Unified summary block for a parsed CSV/TSV/ECSV table in the Metadata pane. */
 export function renderCsvSummary(
   container: HTMLElement,
   info: FormatInfo,
   metadata: CsvMetadata,
 ): void {
+  if (isEcsvSummary(metadata)) {
+    renderEcsvSummary(container, info, metadata);
+    return;
+  }
   container.textContent = "";
   const delimiter = metadata.delimiter === "\t" ? "Tab" : "Comma";
   addMetaRow(container, "File name", info.fileName);

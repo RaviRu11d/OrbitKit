@@ -5,7 +5,7 @@
  */
 import type { CellValue, TableColumnMeta, TablePage, TableSchema } from "../core/tableTypes";
 
-export type CsvDelimiter = "," | "\t";
+export type CsvDelimiter = "," | "\t" | " ";
 export interface CsvMetadata {
   delimiter: CsvDelimiter;
   rowCount: number;
@@ -64,7 +64,7 @@ function isPlottableNumber(raw: string): boolean {
   return !INTEGER.test(text) || Number.isSafeInteger(value);
 }
 
-interface ParsedRecord {
+export interface ParsedRecord {
   cells: string[];
   next: number;
 }
@@ -74,7 +74,7 @@ function isBoundary(text: string, pos: number, delimiter: CsvDelimiter): boolean
   return ch === delimiter || ch === "\n" || ch === "\r";
 }
 /** Decode one record, handling quotes, escaped quotes and embedded newlines. */
-function parseRecord(text: string, start: number, delimiter: CsvDelimiter): ParsedRecord {
+export function parseDelimitedRecord(text: string, start: number, delimiter: CsvDelimiter): ParsedRecord {
   const cells: string[] = [];
   const len = text.length;
   let pos = start;
@@ -156,7 +156,7 @@ export function parseCsvHeaderAndIndex(
   let headers: string[] = [];
   let hasHeader = false;
   if (pos < text.length) {
-    const headerRecord = parseRecord(text, pos, delimiter);
+    const headerRecord = parseDelimitedRecord(text, pos, delimiter);
     headers = headerRecord.cells.map((name, index) => name.trim() || `COL_${index + 1}`);
     hasHeader = true;
     pos = headerRecord.next;
@@ -169,7 +169,7 @@ export function parseCsvHeaderAndIndex(
   let pendingBlanks: number[] = [];
   while (pos < text.length) {
     const start = pos;
-    const record = parseRecord(text, pos, delimiter);
+    const record = parseDelimitedRecord(text, pos, delimiter);
     pos = record.next;
     if (record.cells.length === 1 && record.cells[0].trim() === "") {
       pendingBlanks.push(start);
@@ -229,7 +229,7 @@ export function readCsvRows(table: CsvTable, startRow: number, count: number): T
   if (actual === 0) return { startRow: start, rowCount: 0, totalRows: total, rows: [] };
   const rows: CellValue[][] = [];
   for (let i = 0; i < actual; i++) {
-    const record = parseRecord(table.text, table.rowOffsets[start + i], table.metadata.delimiter);
+    const record = parseDelimitedRecord(table.text, table.rowOffsets[start + i], table.metadata.delimiter);
     rows.push(
       table.schema.columns.map((column) =>
         cellValue(column, record.cells[column.index] ?? ""),
@@ -248,7 +248,7 @@ export function readCsvNumericColumn(table: CsvTable, colIndex: number): Float64
   }
   const out = new Float64Array(table.schema.rowCount);
   for (let i = 0; i < out.length; i++) {
-    const record = parseRecord(table.text, table.rowOffsets[i], table.metadata.delimiter);
+    const record = parseDelimitedRecord(table.text, table.rowOffsets[i], table.metadata.delimiter);
     const raw = record.cells[colIndex] ?? "";
     out[i] = isMissing(raw) ? NaN : parseNumber(raw) ?? NaN;
   }

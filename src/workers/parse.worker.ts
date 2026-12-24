@@ -9,13 +9,8 @@
  */
 import { routeFile } from "../core/fileRouter";
 import type { TablePage, TableSchema } from "../core/tableTypes";
-import {
-  parseCsvBlob,
-  readCsvNumericColumn,
-  readCsvRows,
-  type CsvMetadata,
-  type CsvTable,
-} from "../parsers/csvParser";
+import type { CsvMetadata } from "../parsers/csvParser";
+import type { EcsvSummary } from "../parsers/ecsvParser";
 import { decompressGzipFits } from "../parsers/gzipFits";
 import { summarizeFits, type FitsSummary } from "../parsers/fitsParser";
 import { scanHdus, type HduInfo } from "../parsers/fitsHdus";
@@ -28,6 +23,7 @@ import {
   toPublicTableSchema,
   type FitsTableSchema,
 } from "../parsers/fitsTable";
+import { loadCsvTable, loadEcsvTable, type ActiveTable } from "./tabularLoader";
 
 export interface LoadRequest {
   id: number;
@@ -67,7 +63,7 @@ export interface WorkerResult {
   fileSize: number;
   fits?: FitsSummary;
   fitsError?: string;
-  csv?: CsvMetadata;
+  csv?: CsvMetadata | EcsvSummary;
 }
 
 export interface WorkerResponse {
@@ -90,7 +86,7 @@ let lastHdus: HduInfo[] = [];
 
 // Parsed table schemas for the current file, keyed by HDU index.
 const tableSchemas = new Map<number, FitsTableSchema>();
-let activeCsv: CsvTable | null = null;
+let lastTable: ActiveTable | null = null;
 
 ctx.onmessage = async (event: MessageEvent<WorkerRequest>): Promise<void> => {
   const { id } = event.data;
@@ -125,7 +121,7 @@ async function handleLoad(id: number, file: File): Promise<void> {
   lastFile = null;
   lastHdus = [];
   tableSchemas.clear();
-  activeCsv = null;
+  lastTable = null;
   try {
     const { format, reason, compression } = await routeFile(file);
     const result: WorkerResult = {
@@ -150,8 +146,14 @@ async function handleLoad(id: number, file: File): Promise<void> {
       }
     }
     if (format === "CSV") {
-      activeCsv = await parseCsvBlob(file, file.name);
-      result.csv = activeCsv.metadata;
+      const loaded = await loadCsvTable(file);
+      lastTable = loaded.table;
+      result.csv = loaded.metadata;
+    }
+    if (format === "ECSV") {
+      const loaded = await loadEcsvTable(file);
+      lastTable = loaded.table;
+      result.csv = loaded.metadata;
     }
     const response: WorkerResponse = { id, ok: true, result };
     ctx.postMessage(response);
@@ -229,18 +231,18 @@ function postFailure(id: number, err: unknown): void {
   ctx.postMessage(response);
 }
 
-/** Return the active CSV for HDU 0, or null when the file is FITS. */
-function csvForHdu(hduIndex: number): CsvTable | null {
-  if (activeCsv === null) return null;
+/** Return the active CSV/ECSV table for HDU 0, or null when the file is FITS. */
+function activeTableForHdu(hduIndex: number): ActiveTable | null {
+  if (lastTable === null) return null;
   if (hduIndex !== 0) throw new Error(`HDU ${hduIndex} not found`);
-  return activeCsv;
+  return lastTable;
 }
 
 async function handleTableSchema(id: number, hduIndex: number): Promise<void> {
   try {
-    const csv = csvForHdu(hduIndex);
-    const tableSchema = csv
-      ? csv.schema
+    const table = activeTableForHdu(hduIndex);
+    const tableSchema = table
+      ? table.schema
       : toPublicTableSchema(getOrParseTableSchema(hduIndex).schema);
     ctx.postMessage({ id, ok: true, tableSchema } satisfies WorkerResponse);
   } catch (err) {
@@ -255,10 +257,10 @@ async function handleTablePage(
   count: number,
 ): Promise<void> {
   try {
-    const csv = csvForHdu(hduIndex);
+    const table = activeTableForHdu(hduIndex);
     let tablePage: TablePage;
-    if (csv) {
-      tablePage = readCsvRows(csv, startRow, count);
+    if (table) {
+      tablePage = table.getRows(startRow, count);
     } else {
       const { file, hdu, schema } = getOrParseTableSchema(hduIndex);
       tablePage = await readFitsTableRows(file, hdu, schema, startRow, count);
@@ -275,10 +277,10 @@ async function handleTableColumn(
   colIndex: number,
 ): Promise<void> {
   try {
-    const csv = csvForHdu(hduIndex);
+    const table = activeTableForHdu(hduIndex);
     let tableColumn: Float64Array;
-    if (csv) {
-      tableColumn = readCsvNumericColumn(csv, colIndex);
+    if (table) {
+      tableColumn = table.getNumericColumn(colIndex);
     } else {
       const { file, hdu, schema } = getOrParseTableSchema(hduIndex);
       tableColumn = await readFitsNumericColumn(file, hdu, schema, colIndex);

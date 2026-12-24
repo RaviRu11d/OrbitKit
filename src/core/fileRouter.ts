@@ -1,6 +1,6 @@
 /**
  * File router (Phase 0): identifies the data format of a dropped file from
- * magic bytes, text content, and -- for CSV only -- the file extension.
+ * magic bytes, text content, and -- for ECSV/CSV -- the file extension.
  * Pure and total: sniffFormat never throws, and anything unrecognized
  * yields UNKNOWN with a reason explaining what was checked.
  */
@@ -76,7 +76,7 @@ function decodeHead(head: Uint8Array): string {
 /**
  * Sniff the format from the first up-to-4096 bytes of a file plus its name.
  * Binary magic bytes are checked first, then text formats; the extension is
- * only a tiebreaker for CSV. Never throws.
+ * a tiebreaker for ECSV/CSV. Never throws.
  */
 export function sniffFormat(head: Uint8Array, fileName: string): RouteResult {
   try {
@@ -119,7 +119,7 @@ export function sniffFormat(head: Uint8Array, fileName: string): RouteResult {
       };
     }
 
-    // 2. Text formats. The extension is only a tiebreaker for CSV.
+    // 2. Text formats. The extension is a fallback for ECSV and CSV.
     if (!looksLikeText(head)) {
       return {
         format: "UNKNOWN",
@@ -128,12 +128,25 @@ export function sniffFormat(head: Uint8Array, fileName: string): RouteResult {
     }
 
     const text = decodeHead(head);
-    const firstLine = text.split(/\r?\n/, 1)[0] ?? "";
-    if (firstLine.startsWith("# %ECSV")) {
-      return { format: "ECSV", reason: 'first line starts with "# %ECSV"' };
+    const cleanText = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+    const firstLine = cleanText.split(/\r?\n/, 1)[0] ?? "";
+    const ecsv = /^#\s*%ECSV\s+(\d+\.\d+)/.exec(firstLine);
+    if (ecsv) {
+      return {
+        format: "ECSV",
+        reason: `first line declares ECSV ${ecsv[1]} ("# %ECSV <version>")`,
+      };
     }
     if (text.toUpperCase().includes("<VOTABLE")) {
       return { format: "VOTABLE", reason: 'head contains "<VOTABLE" (case-insensitive)' };
+    }
+    if (/\.ecsv$/i.test(fileName)) {
+      return {
+        format: "ECSV",
+        reason:
+          `file name "${fileName}" ends in .ecsv but the first line does not ` +
+          'declare "# %ECSV <version>"; the ECSV parser will report the missing header',
+      };
     }
     if (hasCsvExtension(fileName)) {
       return {

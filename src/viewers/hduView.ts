@@ -270,7 +270,8 @@ export function createHduView(options: HduViewOptions): HduView {
 
   function showCsv(info: FormatInfo, metadata: CsvMetadata): void {
     clear();
-    const format = metadata.delimiter === "\t" ? "TSV" : "CSV";
+    const format =
+      info.format === "ECSV" ? "ECSV" : metadata.delimiter === "\t" ? "TSV" : "CSV";
     const row = document.createElement("button");
     row.type = "button";
     row.className = "hdu-row selected";

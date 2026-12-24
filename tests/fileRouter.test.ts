@@ -114,10 +114,45 @@ describe("sniffFormat", () => {
     }
   });
 
-  it("detects ECSV from the first line '# %ECSV'", () => {
-    const head = ascii("# %ECSV 1.0\n# separator=,\na b\n1 2\n");
-    // ECSV wins over the .csv extension tiebreaker.
-    expect(sniffFormat(head, "table.csv").format).toBe("ECSV");
+  it("detects ECSV by magic even with BOM/CRLF and any extension", () => {
+    const head = bytes(
+      [0xef, 0xbb, 0xbf],
+      ascii("# %ECSV 1.0\r\n# datatype:\r\n# - {name: a, datatype: int64}\r\na\r\n1\r\n"),
+    );
+    for (const name of ["table.ecsv", "table.csv", "table.txt", "notes.dat"]) {
+      const result = sniffFormat(head, name);
+      expect(result.format).toBe("ECSV");
+      expect(result.reason).toContain("1.0");
+    }
+    const noSpace = ascii("#%ECSV 1.1\n# datatype: []\na\n1\n");
+    expect(sniffFormat(noSpace, "table.csv").format).toBe("ECSV");
+  });
+
+  it("falls back to ECSV for .ecsv names when the magic header is missing", () => {
+    const missing = sniffFormat(ascii("a,b\n1,2\n"), "table.ecsv");
+    expect(missing.format).toBe("ECSV");
+    expect(missing.reason).toContain("# %ECSV <version>");
+    expect(missing.reason).toContain("missing header");
+
+    const malformed = sniffFormat(
+      ascii("# %ECSV one\n# datatype: []\na\n1\n"),
+      "TABLE.ECSV",
+    );
+    expect(malformed.format).toBe("ECSV");
+    expect(malformed.reason).toContain("missing header");
+
+    // A versionless marker is not the ECSV magic; .csv falls back to CSV.
+    expect(
+      sniffFormat(ascii("# %ECSV\n# datatype: []\na\n1\n"), "table.csv").format,
+    ).toBe("CSV");
+  });
+
+  it("keeps FITS and gzip magic ahead of ECSV", () => {
+    const fits = ascii("SIMPLE  =                    T / misnamed as ECSV");
+    expect(sniffFormat(fits, "table.ecsv").format).toBe("FITS");
+    const gzip = bytes([0x1f, 0x8b, 0x08, 0x00], ascii("# %ECSV 1.0\n"));
+    expect(sniffFormat(gzip, "table.ecsv").format).toBe("UNKNOWN");
+    expect(sniffFormat(gzip, "table.fits.gz").format).toBe("FITS");
   });
 
   it("does not treat '# something else' as ECSV", () => {
