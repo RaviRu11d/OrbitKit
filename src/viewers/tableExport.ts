@@ -92,9 +92,10 @@ export class StatusLine {
 }
 
 export interface CsvExportActionOptions {
-  source: TableDataSource;
+  /** Resolve the source at export start (e.g. an immutable filtered/sorted snapshot). */
+  getSource: () => TableDataSource;
+  getRowCount: () => number;
   headers: readonly string[];
-  rowCount: number;
   exportButton: HTMLButtonElement;
   cancelButton: HTMLButtonElement;
   status: StatusLine;
@@ -119,9 +120,11 @@ export class CsvExportAction {
   }
 
   start(): void {
-    const { source, headers, rowCount, status, label, isActive } = this.#options;
+    const { headers, status, label, isActive } = this.#options;
+    const rowCount = this.#options.getRowCount();
     if (this.#disposed || this.#controller !== null || rowCount === 0) return;
     if (!isActive()) return;
+    const source = this.#options.getSource(); // capture once so query changes cannot alter this export
     const controller = new AbortController();
     this.#controller = controller;
     this.#sync();
@@ -176,9 +179,13 @@ export class CsvExportAction {
     this.#revoke();
   }
 
+  refresh(): void {
+    if (!this.#disposed && this.#controller === null) this.#sync();
+  }
+
   #sync(): void {
-    const { exportButton, cancelButton, rowCount } = this.#options;
-    exportButton.disabled = rowCount === 0 || this.#controller !== null;
+    const { exportButton, cancelButton } = this.#options;
+    exportButton.disabled = this.#options.getRowCount() === 0 || this.#controller !== null;
     cancelButton.hidden = this.#controller === null; cancelButton.disabled = false;
   }
 
@@ -220,27 +227,8 @@ export function indexWidth(rowCount: number): number {
 /** Fixed pixel width for a data column, sized from its header name/unit. */
 export function columnWidth(column: TableColumnMeta): number {
   const chars = Math.max(column.name.length, column.unit !== "" ? column.unit.length + 2 : 0, 8);
-  const min = column.kind === "number" ? 96 : 112;
-  return Math.min(column.kind === "string" ? 240 : 176, Math.max(min, chars * 7 + 24));
-}
-
-export function headerCell(column: TableColumnMeta): HTMLDivElement {
-  const node = document.createElement("div");
-  node.className = "vcell vhead-cell";
-  node.setAttribute("role", "columnheader");
-  if (column.name !== "") {
-    const name = document.createElement("span");
-    name.className = "col-name";
-    name.textContent = column.name;
-    node.appendChild(name);
-  }
-  if (column.unit !== "") {
-    const unit = document.createElement("span");
-    unit.className = "col-unit";
-    unit.textContent = column.unit;
-    node.appendChild(unit);
-  }
-  return node;
+  const min = column.kind === "number" ? 124 : 136;
+  return Math.min(column.kind === "string" ? 250 : 196, Math.max(min, chars * 7 + 46));
 }
 
 export function cellFor(
