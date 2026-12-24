@@ -1,0 +1,43 @@
+# %ECSV 1.0
+# ---
+# delimiter: ' '
+# datatype:
+# - {name: designation, datatype: string, description: Asteroid designation}
+# - {name: tax_class, datatype: string, description: Taxonomic class (Tholen-like)}
+# - {name: a_au, datatype: float64, unit: AU, description: Semi-major axis}
+# - {name: ecc, datatype: float64, description: Orbital eccentricity}
+# - {name: inc_deg, datatype: float64, unit: deg, description: Inclination to the ecliptic}
+# - {name: albedo, datatype: float64, description: Geometric albedo (masked when unknown)}
+# - {name: diameter_km, datatype: float64, unit: km, description: Mean diameter}
+# - {name: mpc_id, datatype: int64, description: Minor Planet Center catalog number}
+# meta: !!omap
+# - {survey: Synthetic Main Belt Asteroid Taxonomy}
+# - {source: OrbitKit bundled sample - illustrative values only}
+# - {notes: 25 named Main Belt asteroids with 4 unknown albedos masked as empty strings}
+# schema: astropy-2.0
+designation tax_class a_au ecc inc_deg albedo diameter_km mpc_id
+Ceres C 2.7675 0.0758 10.593 0.090 939.4 1
+Pallas B 2.7720 0.2310 34.840 0.155 513.0 2
+Juno S 2.6690 0.2560 12.990 0.238 246.6 3
+Vesta V 2.3620 0.0890 7.140 0.423 525.4 4
+Astraea S 2.5760 0.1910 5.360 "" 119.1 5
+Hebe S 2.4260 0.2020 14.740 0.268 185.2 6
+Iris S 2.3860 0.2310 5.520 0.277 199.8 7
+Flora S 2.2020 0.1570 5.890 0.224 136.0 8
+Metis X 2.3860 0.1230 5.580 0.118 190.0 9
+Hygiea C 3.1390 0.1120 3.830 0.072 433.0 10
+Parthenope S 2.4520 0.1000 4.630 "" 142.9 11
+Victoria X 2.3350 0.0850 8.360 0.176 112.8 12
+Egeria G 2.5760 0.0850 16.530 0.083 202.6 13
+Irene S 2.5860 0.1660 9.110 0.159 152.0 14
+Eunomia S 2.6440 0.1860 11.740 0.209 231.4 15
+Psyche X 2.9230 0.1340 3.100 0.120 226.0 16
+Thetis S 2.4700 0.1310 5.590 0.171 84.9 17
+Melpomene S 2.2960 0.2190 10.130 "" 140.2 18
+Fortuna G 2.4420 0.1580 1.570 0.037 211.0 19
+Massalia S 2.4090 0.1430 0.710 0.210 145.5 20
+Lutetia M 2.4350 0.1640 3.060 0.221 98.0 21
+Kalliope M 2.9090 0.1030 13.710 0.142 166.2 22
+Aurora C 3.1600 0.0920 7.970 0.039 204.9 23
+Aethra C 2.6080 0.1830 24.990 "" 135.0 24
+Thisbe B 2.7680 0.1640 5.220 0.067 225.0 25

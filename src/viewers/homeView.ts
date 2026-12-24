@@ -1,13 +1,30 @@
 /**
- * Home view for OrbitKit: bundled example datasets, file drop / open entry
- * points, supported-format summary, and local-only status. DOM is created with
+ * Hybrid Dashboard + tool launch views for OrbitKit: bundled example
+ * datasets, universal file drop / open entry points, live tool cards,
+ * a non-clickable roadmap strip, and local-only status. DOM is created with
  * createElement + textContent only.
  */
+import {
+  TOOLS,
+  UPCOMING_FORMATS,
+  getToolById,
+  type HashRoute,
+  type ToolSpec,
+} from "../core/toolRegistry";
+import {
+  createSampleChip,
+  createSampleLoader,
+  createToolLaunchView,
+  make,
+  type SampleLoader,
+} from "./toolLaunchView";
 
 export interface HomeViewOptions {
   container: HTMLElement;
-  onPickFile(): void;
+  route: HashRoute;
+  onPickFile(tool: ToolSpec | null): void;
   onOpenFile(file: File): void;
+  onNavigate(hash: string): void;
 }
 
 export interface HomeView {
@@ -16,48 +33,51 @@ export interface HomeView {
   dispose(): void;
 }
 
-interface SampleDataset {
-  label: string;
-  detail: string;
-  url: string;
-  fileName: string;
-}
-
-const SAMPLES: readonly SampleDataset[] = [
-  { label: "Star field (FITS + WCS)", detail: "64×64 float image with sky coordinates", url: "./samples/starfield_wcs.fits", fileName: "starfield_wcs.fits" },
-  { label: "Light curve (FITS table + image)", detail: "Kepler-like BINTABLE, header-only primary, aperture image", url: "./samples/kepler_lightcurve.fits", fileName: "kepler_lightcurve.fits" },
-  { label: "Gaia catalog (CSV)", detail: "25 synthetic stars with missing radial velocities", url: "./samples/gaia_catalog.csv", fileName: "gaia_catalog.csv" },
-];
-
 const ONLINE_TEXT = "Local-only · Offline ready";
 const OFFLINE_TEXT = "Local-only · Working offline";
-const FORMATS = [
-  "FITS images (2D)", "3D FITS cubes", "1D FITS spectra",
-  "FITS tables (BINTABLE / TABLE)", "Gzip-compressed FITS (.fits.gz)",
-  "CSV and TSV tables",
-];
 
-function make<K extends keyof HTMLElementTagNameMap>(
-  tag: K, className: string, text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
+function buildToolCard(
+  tool: ToolSpec,
+  loader: SampleLoader,
+  onNavigate: (hash: string) => void,
+): HTMLElement {
+  const card = make("article", "tool-card");
+  card.addEventListener("click", () => onNavigate(tool.route));
+
+  const top = make("div", "tool-card-top");
+  top.append(
+    make("h3", "tool-card-title", tool.title),
+    make("span", "tool-card-route", tool.route),
+  );
+  const tagline = make("p", "tool-card-tagline", tool.tagline);
+
+  const badges = make("ul", "tool-card-badges");
+  badges.setAttribute("aria-label", `${tool.title} formats and features`);
+  for (const badge of tool.badges) badges.appendChild(make("li", "tool-badge", badge));
+
+  const quick = make("div", "tool-card-quick");
+  quick.append(make("span", "tool-card-quick-label", "Quick try"));
+  const chips = make("div", "tool-card-chips");
+  for (const sample of tool.samples) chips.appendChild(createSampleChip(sample, loader));
+  quick.appendChild(chips);
+
+  const openButton = make("button", "tool-open-btn", "Open tool →");
+  openButton.type = "button";
+  openButton.setAttribute("aria-label", `Open ${tool.title}`);
+  openButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    onNavigate(tool.route);
+  });
+
+  card.append(top, tagline, badges, quick, openButton);
+  return card;
 }
 
-function buildFormats(): HTMLUListElement {
-  const list = make("ul", "home-formats");
-  for (const format of FORMATS) list.appendChild(make("li", "", format));
-  return list;
-}
-
-/** Mount the Home view in container and return its lifecycle handle. */
-export function createHomeView(options: HomeViewOptions): HomeView {
-  const controller = new AbortController();
-  let disposed = false;
-  let busy = false;
-
+function createDashboard(
+  options: HomeViewOptions,
+  controller: AbortController,
+  cleanups: Array<() => void>,
+): { element: HTMLElement; dropzone: HTMLElement } {
   const root = make("section", "home-view");
   root.setAttribute("aria-labelledby", "home-title");
 
@@ -72,84 +92,6 @@ export function createHomeView(options: HomeViewOptions): HomeView {
     "Inspect scientific and tabular data files locally in your browser. Nothing is uploaded.");
   hero.append(headingRow, promise);
 
-  const dropzone = make("div", "home-dropzone");
-  const dropTitle = make("p", "home-drop-title", "Drop a FITS, CSV, or TSV file here");
-  const dropHint = make("p", "home-drop-hint",
-    "Files stay on this device and are parsed inside this browser tab.");
-  const openButton = make("button", "home-open-btn", "Open file…");
-  openButton.type = "button";
-  openButton.addEventListener("click", () => options.onPickFile());
-  dropzone.addEventListener("click", (event) => {
-    const target = event.target;
-    if (target instanceof Node && openButton.contains(target)) return;
-    options.onPickFile();
-  });
-  dropzone.append(dropTitle, dropHint, openButton);
-
-  const samplesSection = make("section", "home-section");
-  samplesSection.setAttribute("aria-labelledby", "home-samples-title");
-  const samplesHead = make("div", "home-section-head");
-  const samplesTitle = make("h2", "home-section-title", "Try an example");
-  samplesTitle.id = "home-samples-title";
-  const sampleStatus = make("span", "home-sample-status");
-  sampleStatus.setAttribute("role", "status");
-  sampleStatus.setAttribute("aria-live", "polite");
-  samplesHead.append(samplesTitle, sampleStatus);
-  const sampleList = make("div", "home-samples");
-  const sampleError = make("p", "home-sample-error");
-  sampleError.setAttribute("role", "alert");
-  sampleError.hidden = true;
-  const sampleButtons: HTMLButtonElement[] = [];
-
-  const setBusy = (next: boolean, message = ""): void => {
-    busy = next;
-    samplesSection.setAttribute("aria-busy", String(next));
-    sampleStatus.textContent = message;
-    for (const button of sampleButtons) button.disabled = next;
-  };
-
-  const loadSample = async (sample: SampleDataset): Promise<void> => {
-    if (busy || disposed) return;
-    sampleError.hidden = true;
-    sampleError.textContent = "";
-    setBusy(true, `Loading ${sample.fileName}…`);
-    try {
-      const response = await fetch(sample.url, { signal: controller.signal });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status} ${response.statusText}`.trim());
-      }
-      const blob = await response.blob();
-      if (disposed) return;
-      const file = new File([blob], sample.fileName, { type: blob.type || "application/octet-stream" });
-      options.onOpenFile(file);
-    } catch (error) {
-      if (disposed) return;
-      const detail = error instanceof Error ? error.message : String(error);
-      setBusy(false);
-      sampleError.textContent = `Could not load ${sample.label}: ${detail}. ` +
-        "Check your connection or open a local file instead.";
-      sampleError.hidden = false;
-    }
-  };
-
-  for (const sample of SAMPLES) {
-    const button = make("button", "home-sample");
-    button.type = "button";
-    button.append(
-      make("span", "home-sample-title", sample.label),
-      make("span", "home-sample-detail", sample.detail),
-      make("span", "home-sample-file", sample.fileName),
-    );
-    button.addEventListener("click", () => void loadSample(sample));
-    sampleButtons.push(button);
-    sampleList.appendChild(button);
-  }
-  samplesSection.append(samplesHead, sampleList, sampleError);
-
-  const formatsSection = make("section", "home-section");
-  formatsSection.append(make("h2", "home-section-title", "Supported formats"), buildFormats());
-  root.append(hero, dropzone, samplesSection, formatsSection);
-
   const renderConnectivity = (): void => {
     const online = navigator.onLine;
     status.textContent = online ? ONLINE_TEXT : OFFLINE_TEXT;
@@ -161,6 +103,81 @@ export function createHomeView(options: HomeViewOptions): HomeView {
   window.addEventListener("online", renderConnectivity, { signal: controller.signal });
   window.addEventListener("offline", renderConnectivity, { signal: controller.signal });
   renderConnectivity();
+
+  const dropzone = make("div", "home-dropzone home-dropbar");
+  const dropCopy = make("div", "home-dropbar-copy");
+  dropCopy.append(
+    make("p", "home-drop-title", "Drop any FITS, ECSV, CSV, or TSV file here"),
+    make("p", "home-drop-hint", "Parsed locally in this browser tab. Nothing is uploaded."),
+  );
+  const openButton = make("button", "home-open-btn", "Open file…");
+  openButton.type = "button";
+  openButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    options.onPickFile(null);
+  });
+  dropzone.addEventListener("click", () => options.onPickFile(null));
+  dropzone.append(dropCopy, openButton);
+
+  const toolsSection = make("section", "home-section");
+  toolsSection.setAttribute("aria-labelledby", "home-tools-title");
+  const toolsHead = make("div", "home-section-head");
+  const toolsTitle = make("h2", "home-section-title", "Tools");
+  toolsTitle.id = "home-tools-title";
+  const sampleStatus = make("span", "home-sample-status");
+  sampleStatus.setAttribute("role", "status");
+  sampleStatus.setAttribute("aria-live", "polite");
+  toolsHead.append(toolsTitle, sampleStatus);
+  const sampleError = make("p", "home-sample-error");
+  sampleError.setAttribute("role", "alert");
+  sampleError.hidden = true;
+
+  const loader = createSampleLoader(options.onOpenFile, sampleStatus, sampleError);
+  cleanups.push(() => loader.dispose());
+
+  const grid = make("div", "home-tools");
+  for (const tool of TOOLS) {
+    grid.appendChild(buildToolCard(tool, loader, options.onNavigate));
+  }
+  toolsSection.append(toolsHead, grid, sampleError);
+
+  const upcoming = make("section", "home-upcoming");
+  upcoming.setAttribute("aria-labelledby", "home-upcoming-title");
+  const upcomingTitle = make("h2", "home-section-title", "Planned next");
+  upcomingTitle.id = "home-upcoming-title";
+  const upcomingList = make("ul", "upcoming-pills");
+  for (const format of UPCOMING_FORMATS) {
+    upcomingList.appendChild(make("li", "upcoming-pill", format));
+  }
+  upcoming.append(upcomingTitle, upcomingList);
+
+  root.append(hero, dropzone, toolsSection, upcoming);
+  return { element: root, dropzone };
+}
+
+/** Mount the Dashboard or a tool launch view in container. */
+export function createHomeView(options: HomeViewOptions): HomeView {
+  const controller = new AbortController();
+  const cleanups: Array<() => void> = [];
+  let disposed = false;
+  let root: HTMLElement;
+  let dropzone: HTMLElement;
+
+  if (options.route.kind === "tool") {
+    const launch = createToolLaunchView({
+      tool: getToolById(options.route.toolId),
+      onPickFile: (tool) => options.onPickFile(tool),
+      onOpenFile: (file) => options.onOpenFile(file),
+      onBack: () => options.onNavigate("#/"),
+      registerCleanup: (cleanup) => cleanups.push(cleanup),
+    });
+    root = launch.element;
+    dropzone = launch.dropzone;
+  } else {
+    const dashboard = createDashboard(options, controller, cleanups);
+    root = dashboard.element;
+    dropzone = dashboard.dropzone;
+  }
 
   options.container.textContent = "";
   options.container.appendChild(root);
@@ -174,6 +191,7 @@ export function createHomeView(options: HomeViewOptions): HomeView {
       if (disposed) return;
       disposed = true;
       controller.abort();
+      for (const cleanup of cleanups) cleanup();
       root.remove();
     },
   };

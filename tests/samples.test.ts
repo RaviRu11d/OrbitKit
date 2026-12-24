@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseCsvBlob, readCsvNumericColumn, readCsvRows } from "../src/parsers/csvParser";
+import {
+  parseEcsvBlob,
+  readEcsvNumericColumn,
+  readEcsvRows,
+} from "../src/parsers/ecsvParser";
 import { scanHdus } from "../src/parsers/fitsHdus";
 import { summarizeFits } from "../src/parsers/fitsParser";
 import { readPreview } from "../src/parsers/fitsPreview";
@@ -16,6 +21,7 @@ const SAMPLE_NAMES = [
   "starfield_wcs.fits",
   "kepler_lightcurve.fits",
   "gaia_catalog.csv",
+  "asteroid_taxonomy.ecsv",
 ] as const;
 
 function samplePath(name: string): string {
@@ -29,7 +35,7 @@ function sampleBlob(name: string): Blob {
 describe("bundled sample datasets", () => {
   it("stays within the offline cache budget", () => {
     const total = SAMPLE_NAMES.reduce((sum, name) => sum + statSync(samplePath(name)).size, 0);
-    expect(total).toBeLessThanOrEqual(80 * 1024);
+    expect(total).toBeLessThanOrEqual(100 * 1024);
   });
 
   it("parses the star field image, preview, and WCS", async () => {
@@ -120,6 +126,85 @@ describe("bundled sample datasets", () => {
     const rv = readCsvNumericColumn(table, rvIndex);
     expect(Array.from(rv).filter(Number.isFinite)).toHaveLength(19);
     expect(Array.from(rv).filter(Number.isNaN)).toHaveLength(6);
+  });
+
+  it("bundles a compact ECSV asteroid taxonomy sample", async () => {
+    const bytes = statSync(samplePath("asteroid_taxonomy.ecsv")).size;
+    expect(bytes).toBeLessThanOrEqual(6 * 1024);
+
+    const raw = readFileSync(samplePath("asteroid_taxonomy.ecsv"), "utf8");
+    expect(raw.startsWith("# %ECSV 1.0")).toBe(true);
+    expect(raw).toContain("meta: !!omap");
+    expect(raw).toContain("delimiter: ' '");
+
+    const table = await parseEcsvBlob(sampleBlob("asteroid_taxonomy.ecsv"));
+    expect(table.metadata).toMatchObject({
+      ecsvVersion: "1.0",
+      delimiter: " ",
+      rowCount: 25,
+      columnCount: 8,
+      schema: "astropy-2.0",
+    });
+    expect(table.headers).toEqual([
+      "designation", "tax_class", "a_au", "ecc", "inc_deg", "albedo", "diameter_km", "mpc_id",
+    ]);
+    expect(table.schema.columns.map((column) => [
+      column.name, column.kind, column.plottable, column.unit,
+    ])).toEqual([
+      ["designation", "string", false, ""],
+      ["tax_class", "string", false, ""],
+      ["a_au", "number", true, "AU"],
+      ["ecc", "number", true, ""],
+      ["inc_deg", "number", true, "deg"],
+      ["albedo", "number", true, ""],
+      ["diameter_km", "number", true, "km"],
+      ["mpc_id", "number", true, ""],
+    ]);
+
+    const metaKeys = table.metadata.tableMeta.map((entry) => entry.key);
+    expect(metaKeys).toEqual(["survey", "source", "notes"]);
+    expect(table.metadata.tableMeta.every((entry) => entry.value !== "")).toBe(true);
+    expect(table.metadata.columnSpecs.every((spec) => spec.description !== "")).toBe(true);
+    expect(table.metadata.columnSpecs.find((spec) => spec.name === "a_au")?.unit).toBe("AU");
+    expect(table.metadata.columnSpecs.find((spec) => spec.name === "inc_deg")?.unit).toBe("deg");
+    expect(table.metadata.columnSpecs.find((spec) => spec.name === "diameter_km")?.unit).toBe("km");
+
+    // The first two numeric columns drive the default plot: Main Belt a vs e.
+    expect(table.schema.columns.filter((column) => column.plottable).map((column) => column.name))
+      .toEqual(["a_au", "ecc", "inc_deg", "albedo", "diameter_km", "mpc_id"]);
+
+    const rows = readEcsvRows(table, 0, 25).rows;
+    expect(rows).toHaveLength(25);
+    expect(rows.every((row) => row.length === 8)).toBe(true);
+    expect(rows.filter((row) => row[5] === null)).toHaveLength(4);
+    expect(rows.filter((row) => typeof row[5] === "number")).toHaveLength(21);
+    expect(rows.map((row) => row[7])).toEqual(Array.from({ length: 25 }, (_, i) => i + 1));
+    expect(rows.every((row) => Number.isSafeInteger(row[7]))).toBe(true);
+    expect(rows.every((row) => typeof row[0] === "string" && typeof row[1] === "string")).toBe(true);
+    expect(rows.map((row) => row[0])).toContain("Ceres");
+    expect(rows.map((row) => row[0])).toContain("Vesta");
+
+    const albedo = Array.from(readEcsvNumericColumn(table, 5));
+    expect(albedo.filter(Number.isNaN)).toHaveLength(4);
+    expect(albedo.filter((value) => Number.isFinite(value) && value > 0 && value <= 1))
+      .toHaveLength(21);
+    const semiMajorAxis = Array.from(readEcsvNumericColumn(table, 2));
+    expect(semiMajorAxis.every((value) => value >= 2 && value <= 3.5)).toBe(true);
+  });
+
+  it("lists ecsv in the Workbox precache glob patterns", () => {
+    const config = readFileSync(
+      fileURLToPath(new URL("../vite.config.ts", import.meta.url)),
+      "utf8",
+    );
+    const patterns = /globPatterns:\s*\[([^\]]*)\]/.exec(config);
+    expect(patterns).not.toBeNull();
+    const brace = /\{([^}]*)\}/.exec(patterns?.[1] ?? "");
+    expect(brace).not.toBeNull();
+    const extensions = (brace?.[1] ?? "").split(",").map((ext) => ext.trim());
+    for (const ext of ["fits", "csv", "ecsv"]) {
+      expect(extensions).toContain(ext);
+    }
   });
 });
 
