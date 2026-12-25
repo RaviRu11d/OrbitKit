@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
-"""Generate Astropy golden-reference JSON for OrbitKit's FITS parsers.
+"""Generate Astropy golden-reference JSON for OrbitKit's FITS and ECSV parsers.
 
 Reads the committed FITS fixtures (public/samples/*.fits and
 tests/fixtures/*.fits) plus any extra paths given on the command line, and
 writes deterministic ground truth to tests/fixtures/astropy-golden.json.
 
+By default it also reads the ECSV sample plus tests/fixtures/ecsv_golden/*.ecsv
+with astropy.table.Table.read(..., format="ascii.ecsv") and writes
+tests/fixtures/ecsv_golden/astropy-ecsv-golden.json. Explicit FITS-only
+invocations (extra FITS paths and/or --out without --ecsv-out) leave the
+checked-in ECSV golden untouched.
+
 Usage:
-    python scripts/generate_astropy_golden.py [--out PATH] [extra.fits ...]
+    python scripts/generate_astropy_golden.py [--out PATH] [--ecsv-out PATH]
+                                              [extra.fits|extra.ecsv ...]
 """
 
 from __future__ import annotations
@@ -15,21 +22,33 @@ import argparse
 import json
 import math
 import warnings
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 from astropy.io import fits
+from astropy.table import Table
 from astropy.wcs import WCS
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUT = REPO_ROOT / "tests" / "fixtures" / "astropy-golden.json"
+ECSV_FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "ecsv_golden"
+DEFAULT_ECSV_OUT = ECSV_FIXTURE_DIR / "astropy-ecsv-golden.json"
+MAX_SAFE_INTEGER = 2**53 - 1
 
 DEFAULT_INPUTS = [
     REPO_ROOT / "public" / "samples" / "starfield_wcs.fits",
     REPO_ROOT / "public" / "samples" / "kepler_lightcurve.fits",
     *sorted((REPO_ROOT / "tests" / "fixtures").glob("*.fits")),
 ]
+
+
+def default_ecsv_inputs() -> list[Path]:
+    inputs = [REPO_ROOT / "public" / "samples" / "asteroid_taxonomy.ecsv"]
+    if ECSV_FIXTURE_DIR.exists():
+        inputs.extend(sorted(ECSV_FIXTURE_DIR.glob("*.ecsv")))
+    return [path for path in inputs if path.exists()]
 
 
 def rel_path(path: Path) -> str:
@@ -338,26 +357,238 @@ def process_file(path: Path) -> dict[str, Any]:
     return {"path": rel_path(path), "hdus": hdus}
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("extra", nargs="*", help="Additional FITS files to include")
-    parser.add_argument("--out", default=str(DEFAULT_OUT), help="Output JSON path")
-    args = parser.parse_args()
+def ecsv_datatype(dtype: Any) -> str:
+    kind = dtype.kind
+    if kind == "b":
+        return "bool"
+    if kind in ("U", "S"):
+        return "string"
+    if kind == "i":
+        return f"int{dtype.itemsize * 8}"
+    if kind == "u":
+        return f"uint{dtype.itemsize * 8}"
+    if kind == "f":
+        return f"float{dtype.itemsize * 8}"
+    return str(dtype.name)
 
-    inputs = [p for p in DEFAULT_INPUTS if p.exists()]
-    inputs.extend(Path(p) for p in args.extra)
-    if not inputs:
-        raise SystemExit("No FITS inputs found")
 
-    files = [process_file(path) for path in inputs]
-    output = {"schemaVersion": 1, "files": files}
-    out_path = Path(args.out)
+def meta_scalar_text(value: Any) -> str:
+    if value is None:
+        return "null"
+    if isinstance(value, (bool, np.bool_)):
+        return "true" if value else "false"
+    if isinstance(value, (int, np.integer)):
+        return str(int(value))
+    if isinstance(value, (float, np.floating)):
+        number = float(value)
+        return str(int(number)) if number.is_integer() else str(number)
+    return str(value)
+
+
+def flatten_meta(value: Any, prefix: str, out: list[dict[str, str]]) -> None:
+    if isinstance(value, Mapping):
+        entries = list(value.items())
+        if not entries:
+            if prefix:
+                out.append({"key": prefix, "value": "{}"})
+            return
+        for key, item in entries:
+            flatten_meta(item, str(key) if not prefix else f"{prefix}.{key}", out)
+        return
+    if isinstance(value, (list, tuple, np.ndarray)):
+        items = list(value)
+        if not items:
+            if prefix:
+                out.append({"key": prefix, "value": "[]"})
+            return
+        for index, item in enumerate(items):
+            flatten_meta(item, f"{prefix}[{index}]", out)
+        return
+    if prefix:
+        out.append({"key": prefix, "value": meta_scalar_text(value)})
+
+
+def to_ecsv_json(value: Any, force_string: bool = False) -> Any:
+    """JSON-safe ECSV cell; int64 columns with any unsafe value stringify all cells."""
+    if value is None or np.ma.is_masked(value):
+        return None
+    if isinstance(value, (np.bool_, bool)):
+        return bool(value)
+    if isinstance(value, (np.integer, int)):
+        integer = int(value)
+        if force_string or abs(integer) > MAX_SAFE_INTEGER:
+            return str(integer)
+        return integer
+    if isinstance(value, (np.floating, float)):
+        number = float(value)
+        return number if math.isfinite(number) else None
+    if isinstance(value, (bytes, np.bytes_)):
+        return bytes(value).decode("utf-8", "replace")
+    if isinstance(value, (str, np.str_)):
+        return str(value)
+    if isinstance(value, np.ndarray):
+        return [to_ecsv_json(item) for item in value]
+    return str(value)
+
+
+def is_nonfinite_float(value: Any) -> bool:
+    return isinstance(value, (float, np.floating)) and not math.isfinite(float(value))
+
+
+def process_ecsv(path: Path) -> dict[str, Any]:
+    table = Table.read(str(path), format="ascii.ecsv")
+    row_count = len(table)
+    names = [str(name) for name in table.colnames]
+    columns: list[dict[str, Any]] = []
+    base_datatypes: list[str] = []
+    unsafe_columns: list[bool] = []
+
+    for index, name in enumerate(names):
+        col = table[name]
+        base = ecsv_datatype(col.dtype)
+        is_array = col.ndim > 1
+        datatype = "string" if is_array else base
+        subtype = None
+        if is_array:
+            dims = "".join(f"[{int(size)}]" for size in col.shape[1:])
+            subtype = f"{base}{dims}"
+        unsafe = False
+        if base in ("int64", "uint64") and not is_array:
+            for row in range(row_count):
+                raw = col[row]
+                if not np.ma.is_masked(raw) and isinstance(raw, (np.integer, int)):
+                    if abs(int(raw)) > MAX_SAFE_INTEGER:
+                        unsafe = True
+                        break
+        unit = str(col.unit).strip() if col.unit is not None else ""
+        description = str(col.description) if col.description is not None else ""
+        columns.append(
+            {
+                "index": index,
+                "name": name,
+                "datatype": datatype,
+                "subtype": subtype,
+                "unit": unit,
+                "description": description,
+                "unsafeInt64": unsafe,
+            }
+        )
+        base_datatypes.append(base)
+        unsafe_columns.append(unsafe)
+
+    rows: list[dict[str, Any]] = []
+    masked_positions: list[dict[str, Any]] = []
+    nan_positions: list[dict[str, Any]] = []
+    for row in range(row_count):
+        values: list[Any] = []
+        for index, name in enumerate(names):
+            raw = table[name][row]
+            if np.ma.is_masked(raw):
+                masked_positions.append({"row": row, "column": index, "name": name})
+            elif np.ndim(raw) == 0 and is_nonfinite_float(raw):
+                nan_positions.append({"row": row, "column": index, "name": name})
+            values.append(to_ecsv_json(raw, force_string=unsafe_columns[index]))
+        rows.append({"row": row, "values": values})
+
+    numeric_columns: list[dict[str, Any]] = []
+    for index, name in enumerate(names):
+        col = table[name]
+        if col.ndim > 1 or col.dtype.kind not in ("i", "u", "f"):
+            continue
+        unsafe = unsafe_columns[index]
+        values: list[Any] = []
+        finite_values: list[int | float] = []
+        for row in range(row_count):
+            raw = col[row]
+            if np.ma.is_masked(raw):
+                values.append(None)
+            elif is_nonfinite_float(raw):
+                values.append(None)
+            else:
+                values.append(to_ecsv_json(raw, force_string=unsafe))
+                finite_values.append(
+                    int(raw) if isinstance(raw, (np.integer, int)) else float(raw)
+                )
+        finite_count = len(finite_values)
+        if finite_count > 0:
+            minimum = to_ecsv_json(min(finite_values), force_string=unsafe)
+            maximum = to_ecsv_json(max(finite_values), force_string=unsafe)
+        else:
+            minimum = maximum = None
+        numeric_columns.append(
+            {
+                "index": index,
+                "name": name,
+                "finiteCount": finite_count,
+                "nullCount": row_count - finite_count,
+                "min": minimum,
+                "max": maximum,
+                "values": values,
+            }
+        )
+
+    meta: list[dict[str, str]] = []
+    flatten_meta(table.meta, "", meta)
+    return {
+        "path": rel_path(path),
+        "rowCount": row_count,
+        "columnCount": len(names),
+        "columns": columns,
+        "meta": meta,
+        "maskedPositions": masked_positions,
+        "nanPositions": nan_positions,
+        "rows": rows,
+        "numericColumns": numeric_columns,
+    }
+
+
+def write_golden(out_path: Path, output: dict[str, Any]) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(
         json.dumps(output, indent=2, allow_nan=False) + "\n", encoding="utf-8"
     )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("extra", nargs="*", help="Additional FITS or .ecsv files to include")
+    parser.add_argument("--out", default=None, help="FITS golden output JSON path")
+    parser.add_argument(
+        "--ecsv-out", default=None, help="ECSV golden output JSON path"
+    )
+    args = parser.parse_args()
+
+    extra_paths = [Path(p) for p in args.extra]
+    extra_fits = [p for p in extra_paths if p.suffix.lower() != ".ecsv"]
+    extra_ecsv = [p for p in extra_paths if p.suffix.lower() == ".ecsv"]
+    explicit_fits_only = (
+        args.ecsv_out is None
+        and not extra_ecsv
+        and (args.out is not None or bool(args.extra))
+    )
+
+    inputs = [p for p in DEFAULT_INPUTS if p.exists()]
+    inputs.extend(extra_fits)
+    if not inputs:
+        raise SystemExit("No FITS inputs found")
+
+    fits_out = Path(args.out) if args.out is not None else DEFAULT_OUT
+    files = [process_file(path) for path in inputs]
+    write_golden(fits_out, {"schemaVersion": 1, "files": files})
     with_hdus = sum(len(f["hdus"]) for f in files)
-    print(f"Wrote {out_path} ({len(files)} files, {with_hdus} HDUs)")
+    print(f"Wrote {fits_out} ({len(files)} files, {with_hdus} HDUs)")
+
+    if explicit_fits_only:
+        return
+
+    ecsv_inputs = default_ecsv_inputs()
+    ecsv_inputs.extend(extra_ecsv)
+    if not ecsv_inputs:
+        raise SystemExit("No ECSV inputs found")
+    ecsv_out = Path(args.ecsv_out) if args.ecsv_out is not None else DEFAULT_ECSV_OUT
+    ecsv_files = [process_ecsv(path) for path in ecsv_inputs]
+    write_golden(ecsv_out, {"schemaVersion": 1, "files": ecsv_files})
+    print(f"Wrote {ecsv_out} ({len(ecsv_files)} ECSV files)")
 
 
 if __name__ == "__main__":

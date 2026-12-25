@@ -1,0 +1,20 @@
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: label, datatype: string, description: 'Display label'}
+# - {name: count, datatype: int32, description: 'Count of items'}
+# - {name: value, datatype: float64, unit: m, description: 'Measured value'}
+# - {name: active, datatype: bool, description: 'Active flag'}
+# delimiter: ','
+# meta:
+#   mission: Demo Survey
+#   nested:
+#     instrument: Spec-1
+#     channels: [red, blue]
+#   release: 2
+# schema: astropy-2.0
+label,count,value,active
+"alpha, beta",1,1.5,True
+"said ""hi""",2,"",False
+gamma,3,nan,True
+delta,4,2.5,""

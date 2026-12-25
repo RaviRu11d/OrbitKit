@@ -1,0 +1,19 @@
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: source_id, datatype: int64, description: 'Source identifier with mixed safe and 19-digit values'}
+# - {name: safe_id, datatype: int64, description: 'Safe 64-bit identifier'}
+# - {name: mag, datatype: float64, unit: mag, description: 'Magnitude'}
+# - {name: vec, datatype: string, subtype: 'float64[3]', unit: m, description: 'Three-element vector'}
+# delimiter: ','
+# meta:
+#   catalog: Edge Catalog
+#   processing:
+#     version: 3
+#     pipeline: [calib, stack]
+# schema: astropy-2.0
+source_id,safe_id,mag,vec
+5853512345678901234,9007199254740991,12.5,"[1.0,2.0,3.0]"
+42,0,"","[4.5,5.5,6.5]"
+4294967296123456789,42,nan,"[-1.0,0.0,1.0]"
+9007199254740991,-7,14.25,"[7.0,8.0,9.0]"
