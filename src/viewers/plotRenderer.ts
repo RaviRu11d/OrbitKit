@@ -3,37 +3,46 @@
  * computed CSS variables; export touches the DOM only when called.
  */
 import {
-  computeRenderStride, dataToCanvas, generateNiceTicks,
+  computePlotRect, computeRenderStride, dataToCanvas,
   type HoverHit, type PlotBounds, type PlotRect,
 } from "../utils/plotMath";
-export type PlotMode = "scatter" | "line";
+import {
+  errorBarEndpoints, generateAxisTicks, isValidForScale, scaleValue, type AxisScale,
+} from "../utils/plotScale";
+import { projectBounds } from "../utils/plotViewport";
+import type { HistogramBin } from "../utils/tableStats";
+import { buildPlotExportFilename } from "./plotExport";
+
+export { computePlotRect };
+export type PlotMode = "scatter" | "line" | "histogram";
 export interface PlotPalette {
-  bg: string; plotBg: string; grid: string; axis: string;
-  text: string; textMuted: string; series: string; crosshair: string;
+  bg: string; plotBg: string; grid: string; axis: string; text: string; textMuted: string; series: string; crosshair: string;
 }
 export interface PlotDrawState {
   xs: ArrayLike<number>; ys: ArrayLike<number>; bounds: PlotBounds | null;
-  xLabel: string; yLabel: string; mode: PlotMode; palette: PlotPalette;
-  hover: HoverHit | null; title?: string;
+  xLabel: string; yLabel: string; mode: PlotMode; palette: PlotPalette; hover: HoverHit | null; title?: string;
+  xScale?: AxisScale; yScale?: AxisScale; errs?: ArrayLike<number> | null;
+  bins?: ReadonlyArray<HistogramBin>; emptyMessage?: string;
 }
 export interface PlotExportOptions {
-  xs: ArrayLike<number>; ys: ArrayLike<number>; bounds: PlotBounds | null;
-  xLabel: string; yLabel: string; mode: PlotMode;
+  xs: ArrayLike<number>; ys: ArrayLike<number>; bounds: PlotBounds | null; xLabel: string; yLabel: string; mode: PlotMode;
+  xScale?: AxisScale; yScale?: AxisScale; errs?: ArrayLike<number> | null; bins?: ReadonlyArray<HistogramBin>;
   label?: string; xName?: string; yName?: string;
 }
 export const LIGHT_EXPORT_PALETTE: PlotPalette = {
-  bg: "#ffffff", plotBg: "#ffffff", grid: "#e5e7eb", axis: "#4b5563",
-  text: "#1c1e21", textMuted: "#6b7280", series: "#2563eb", crosshair: "#6b7280",
+  bg: "#ffffff", plotBg: "#ffffff", grid: "#e5e7eb", axis: "#4b5563", text: "#1c1e21", textMuted: "#6b7280", series: "#2563eb", crosshair: "#6b7280",
 };
 const TICK_FONT = "11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
 const LABEL_FONT = "12px system-ui, sans-serif";
 const EMPTY_MESSAGE = "No finite data points in selected columns.";
 const EXPORT_WIDTH = 1200;
 const EXPORT_HEIGHT = 750;
+
 function cssVar(style: CSSStyleDeclaration, name: string, fallback: string): string {
   const value = style.getPropertyValue(name).trim();
   return value !== "" ? value : fallback;
 }
+
 export function readPlotPalette(el: HTMLElement): PlotPalette {
   const style = getComputedStyle(el);
   return {
@@ -48,15 +57,6 @@ export function readPlotPalette(el: HTMLElement): PlotPalette {
   };
 }
 
-/** Plot area inside the canvas, leaving room for ticks and axis titles. */
-export function computePlotRect(width: number, height: number): PlotRect {
-  const w = Number.isFinite(width) ? Math.max(0, width) : 0;
-  const h = Number.isFinite(height) ? Math.max(0, height) : 0;
-  const left = Math.min(72, w * 0.3), right = Math.min(18, w * 0.06);
-  const top = Math.min(24, h * 0.12), bottom = Math.min(48, h * 0.2);
-  return { x: left, y: top, w: Math.max(0, w - left - right), h: Math.max(0, h - top - bottom) };
-}
-
 function labelWidth(ctx: CanvasRenderingContext2D, text: string): number {
   if (typeof ctx.measureText === "function") {
     const metrics = ctx.measureText(text);
@@ -64,17 +64,23 @@ function labelWidth(ctx: CanvasRenderingContext2D, text: string): number {
   }
   return text.length * 6.6;
 }
-
 function drawAxes(
   ctx: CanvasRenderingContext2D, rect: PlotRect, bounds: PlotBounds, palette: PlotPalette,
+  xScale: AxisScale, yScale: AxisScale,
 ): void {
-  const xTicks = generateNiceTicks(bounds.xMin, bounds.xMax, Math.max(2, Math.min(10, Math.floor(rect.w / 90))));
-  const yTicks = generateNiceTicks(bounds.yMin, bounds.yMax, Math.max(2, Math.min(10, Math.floor(rect.h / 60))));
+  const projected = projectBounds(bounds, xScale, yScale);
+  const xTicks = generateAxisTicks(
+    bounds.xMin, bounds.xMax, xScale, Math.max(2, Math.min(10, Math.floor(rect.w / 90))),
+  );
+  const yTicks = generateAxisTicks(
+    bounds.yMin, bounds.yMax, yScale, Math.max(2, Math.min(10, Math.floor(rect.h / 60))),
+  );
   ctx.lineWidth = 1; ctx.font = TICK_FONT;
   ctx.textAlign = "center"; ctx.textBaseline = "top";
   let lastRight = -Infinity;
   for (const tick of xTicks) {
-    const px = dataToCanvas(tick.value, bounds.yMin, bounds, rect).px;
+    const px = dataToCanvas(scaleValue(tick.value, xScale), projected.yMin, projected, rect).px;
+    if (!Number.isFinite(px)) continue;
     const half = labelWidth(ctx, tick.label) / 2;
     if (px - half < lastRight + 6) continue;
     lastRight = px + half;
@@ -88,7 +94,8 @@ function drawAxes(
   ctx.textAlign = "right"; ctx.textBaseline = "middle";
   let prevPy: number | null = null;
   for (const tick of yTicks) {
-    const py = dataToCanvas(bounds.xMin, tick.value, bounds, rect).py;
+    const py = dataToCanvas(projected.xMin, scaleValue(tick.value, yScale), projected, rect).py;
+    if (!Number.isFinite(py)) continue;
     if (prevPy !== null && Math.abs(prevPy - py) < 15) continue;
     prevPy = py;
     ctx.strokeStyle = palette.grid;
@@ -101,13 +108,46 @@ function drawAxes(
   ctx.strokeStyle = palette.axis; ctx.lineWidth = 1;
   ctx.strokeRect(rect.x + 0.5, rect.y + 0.5, Math.max(0, rect.w - 1), Math.max(0, rect.h - 1));
 }
-
+function drawErrorBars(
+  ctx: CanvasRenderingContext2D, xs: ArrayLike<number>, ys: ArrayLike<number>,
+  errs: ArrayLike<number>, bounds: PlotBounds, rect: PlotRect, palette: PlotPalette,
+  xScale: AxisScale, yScale: AxisScale,
+): void {
+  const count = Math.min(xs.length, ys.length, errs.length);
+  if (count <= 0) return;
+  const stride = computeRenderStride(count);
+  const projected = projectBounds(bounds, xScale, yScale);
+  const floor = yScale === "log" ? bounds.yMin : undefined;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(rect.x, rect.y, rect.w, rect.h); ctx.clip();
+  ctx.strokeStyle = palette.crosshair; ctx.lineWidth = 1;
+  ctx.beginPath();
+  let drew = false;
+  for (let i = 0; i < count; i += stride) {
+    const x = xs[i], y = ys[i];
+    if (!isValidForScale(x, xScale) || !isValidForScale(y, yScale)) continue;
+    const ends = errorBarEndpoints(y, errs[i], yScale, floor);
+    if (ends === null) continue;
+    const low = dataToCanvas(scaleValue(x, xScale), scaleValue(ends.low, yScale), projected, rect);
+    const high = dataToCanvas(scaleValue(x, xScale), scaleValue(ends.high, yScale), projected, rect);
+    if (!Number.isFinite(low.px) || !Number.isFinite(low.py) || !Number.isFinite(high.py)) continue;
+    const cap = 3;
+    ctx.moveTo(high.px, high.py); ctx.lineTo(low.px, low.py);
+    ctx.moveTo(high.px - cap, high.py); ctx.lineTo(high.px + cap, high.py);
+    ctx.moveTo(low.px - cap, low.py); ctx.lineTo(low.px + cap, low.py);
+    drew = true;
+  }
+  if (drew) ctx.stroke();
+  ctx.restore();
+}
 function drawSeries(
   ctx: CanvasRenderingContext2D, xs: ArrayLike<number>, ys: ArrayLike<number>,
   bounds: PlotBounds, rect: PlotRect, state: PlotDrawState,
 ): void {
   const count = Math.min(xs.length, ys.length);
   const stride = computeRenderStride(count);
+  const xScale = state.xScale ?? "linear", yScale = state.yScale ?? "linear";
+  const projected = projectBounds(bounds, xScale, yScale);
   ctx.save();
   ctx.beginPath(); ctx.rect(rect.x, rect.y, rect.w, rect.h); ctx.clip();
   if (state.mode === "line") {
@@ -117,8 +157,9 @@ function drawSeries(
     let penDown = false, drew = false;
     for (let i = 0; i < count; i += stride) {
       const x = xs[i], y = ys[i];
-      if (!Number.isFinite(x) || !Number.isFinite(y)) { penDown = false; continue; }
-      const p = dataToCanvas(x, y, bounds, rect);
+      if (!isValidForScale(x, xScale) || !isValidForScale(y, yScale)) { penDown = false; continue; }
+      const p = dataToCanvas(scaleValue(x, xScale), scaleValue(y, yScale), projected, rect);
+      if (!Number.isFinite(p.px) || !Number.isFinite(p.py)) { penDown = false; continue; }
       if (penDown) ctx.lineTo(p.px, p.py); else { ctx.moveTo(p.px, p.py); penDown = true; }
       drew = true;
     }
@@ -129,8 +170,9 @@ function drawSeries(
     if (!large) ctx.beginPath();
     for (let i = 0; i < count; i += stride) {
       const x = xs[i], y = ys[i];
-      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-      const p = dataToCanvas(x, y, bounds, rect);
+      if (!isValidForScale(x, xScale) || !isValidForScale(y, yScale)) continue;
+      const p = dataToCanvas(scaleValue(x, xScale), scaleValue(y, yScale), projected, rect);
+      if (!Number.isFinite(p.px) || !Number.isFinite(p.py)) continue;
       if (large) ctx.fillRect(Math.round(p.px) - 1, Math.round(p.py) - 1, 2, 2);
       else { ctx.moveTo(p.px + 2, p.py); ctx.arc(p.px, p.py, 2, 0, Math.PI * 2); }
     }
@@ -138,7 +180,29 @@ function drawSeries(
   }
   ctx.restore();
 }
-
+function drawHistogram(
+  ctx: CanvasRenderingContext2D, bins: ReadonlyArray<HistogramBin>, bounds: PlotBounds,
+  rect: PlotRect, state: PlotDrawState,
+): void {
+  if (bins.length === 0) return;
+  const xScale = state.xScale ?? "linear", yScale = state.yScale ?? "linear";
+  const projected = projectBounds(bounds, xScale, yScale);
+  const baseline = yScale === "log" ? bounds.yMin : 0;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(rect.x, rect.y, rect.w, rect.h); ctx.clip();
+  ctx.fillStyle = state.palette.series;
+  for (const bin of bins) {
+    if (!Number.isFinite(bin.start) || !Number.isFinite(bin.end) ||
+        !Number.isFinite(bin.count) || bin.count <= 0 || !(bin.end > bin.start)) continue;
+    const left = dataToCanvas(scaleValue(bin.start, xScale), scaleValue(bin.count, yScale), projected, rect);
+    const right = dataToCanvas(scaleValue(bin.end, xScale), scaleValue(bin.count, yScale), projected, rect);
+    const bottom = dataToCanvas(scaleValue(bin.start, xScale), scaleValue(baseline, yScale), projected, rect);
+    if (![left.px, left.py, right.px, bottom.py].every(Number.isFinite)) continue;
+    const w = right.px - left.px, h = bottom.py - left.py;
+    if (w > 0 && h > 0) ctx.fillRect(left.px, left.py, w, h);
+  }
+  ctx.restore();
+}
 function drawHover(
   ctx: CanvasRenderingContext2D, rect: PlotRect, hover: HoverHit, palette: PlotPalette,
 ): void {
@@ -157,14 +221,13 @@ function drawHover(
   ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.stroke();
   ctx.restore();
 }
-
 export function drawPlot(
   ctx: CanvasRenderingContext2D, width: number, height: number, state: PlotDrawState,
 ): PlotRect {
   const w = Number.isFinite(width) ? Math.max(0, width) : 0;
   const h = Number.isFinite(height) ? Math.max(0, height) : 0;
   const rect = computePlotRect(w, h);
-  const { palette, bounds } = state;
+  const { palette, bounds, mode } = state;
   ctx.fillStyle = palette.bg; ctx.fillRect(0, 0, w, h);
   if (rect.w > 0 && rect.h > 0) {
     ctx.fillStyle = palette.plotBg; ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
@@ -179,10 +242,11 @@ export function drawPlot(
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     const cx = rect.w > 0 ? rect.x + rect.w / 2 : w / 2;
     const cy = rect.h > 0 ? rect.y + rect.h / 2 : h / 2;
-    ctx.fillText(EMPTY_MESSAGE, cx, cy);
+    ctx.fillText(state.emptyMessage ?? EMPTY_MESSAGE, cx, cy);
     return rect;
   }
-  drawAxes(ctx, rect, bounds, palette);
+  const xScale = state.xScale ?? "linear", yScale = state.yScale ?? "linear";
+  drawAxes(ctx, rect, bounds, palette, xScale, yScale);
   ctx.fillStyle = palette.text; ctx.font = LABEL_FONT;
   ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
   ctx.fillText(state.xLabel, rect.x + rect.w / 2, Math.min(h - 6, rect.y + rect.h + 38));
@@ -191,24 +255,17 @@ export function drawPlot(
   ctx.translate(14, rect.y + rect.h / 2); ctx.rotate(-Math.PI / 2);
   ctx.fillText(state.yLabel, 0, 0);
   ctx.restore();
-  drawSeries(ctx, state.xs, state.ys, bounds, rect, state);
-  if (state.hover != null) drawHover(ctx, rect, state.hover, palette);
+  if (mode === "histogram") {
+    drawHistogram(ctx, state.bins ?? [], bounds, rect, state);
+  } else {
+    if (state.errs != null) {
+      drawErrorBars(ctx, state.xs, state.ys, state.errs, bounds, rect, palette, xScale, yScale);
+    }
+    drawSeries(ctx, state.xs, state.ys, bounds, rect, state);
+  }
+  if (state.hover != null && mode !== "histogram") drawHover(ctx, rect, state.hover, palette);
   return rect;
 }
-
-function sanitizePart(value: string | undefined, fallback: string): string {
-  const stripped = (value ?? "").trim().replace(/\.(?:fits|fit|fts|csv|tsv)$/i, "");
-  const safe = stripped.replace(/[^A-Za-z0-9._-]+/g, "-")
-    .replace(/-+/g, "-").replace(/^[-.]+|[-.]+$/g, "");
-  return safe === "" ? fallback : safe;
-}
-
-export function buildPlotExportFilename(
-  label: string | undefined, xName: string, yName: string,
-): string {
-  return `${sanitizePart(label, "orbitkit-plot")}-${sanitizePart(xName, "x")}-${sanitizePart(yName, "y")}.png`;
-}
-
 /** Renders the plot at 1200x750 on a white background and triggers a download. */
 export async function exportPlotPng(options: PlotExportOptions): Promise<void> {
   const { xs, ys, bounds, xLabel, yLabel, mode, label } = options;
@@ -216,11 +273,13 @@ export async function exportPlotPng(options: PlotExportOptions): Promise<void> {
   canvas.width = EXPORT_WIDTH; canvas.height = EXPORT_HEIGHT;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("2D canvas context unavailable");
-  const title = label !== undefined && label !== ""
-    ? `${label} — ${yLabel} vs ${xLabel}` : `${yLabel} vs ${xLabel}`;
+  const title = mode === "histogram"
+    ? `${label !== undefined && label !== "" ? `${label} — ` : ""}${xLabel} histogram`
+    : label !== undefined && label !== ""
+      ? `${label} — ${yLabel} vs ${xLabel}` : `${yLabel} vs ${xLabel}`;
   drawPlot(ctx, EXPORT_WIDTH, EXPORT_HEIGHT, {
-    xs, ys, bounds, xLabel, yLabel, mode,
-    palette: LIGHT_EXPORT_PALETTE, hover: null, title,
+    xs, ys, bounds, xLabel, yLabel, mode, palette: LIGHT_EXPORT_PALETTE, hover: null, title,
+    xScale: options.xScale, yScale: options.yScale, errs: options.errs, bins: options.bins,
   });
   const blob = await new Promise<Blob | null>((resolve) => {
     if (typeof canvas.toBlob === "function") canvas.toBlob((result) => resolve(result), "image/png");

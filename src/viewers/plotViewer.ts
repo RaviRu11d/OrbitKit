@@ -1,271 +1,293 @@
 import type { TableColumnMeta, TableDataSource, TableSchema } from "../core/tableTypes";
 import { formatCellValue } from "../utils/tableFormat";
-import {
-  canvasToData, computePlotBounds, computeRenderStride, findNearestPoint, panPlotBounds,
-  zoomPlotBounds, type HoverHit, type PlotBounds, type PlotRect,
-} from "../utils/plotMath";
-import {
-  computePlotRect, drawPlot, exportPlotPng, readPlotPalette,
-  type PlotMode, type PlotPalette,
-} from "./plotRenderer";
-const EMPTY = new Float64Array(0);
-const IDLE_READOUT = "X —  Y —";
+import { computePlotRect, type HoverHit, type PlotRect } from "../utils/plotMath";
+import { canvasToDataScaled, findNearestPointScaled, panPlotBoundsScaled, zoomPlotBoundsScaled } from "../utils/plotViewport";
+import type { AxisScale } from "../utils/plotScale";
+import { drawPlot, exportPlotPng, readPlotPalette, type PlotMode, type PlotPalette } from "./plotRenderer";
+import { buildPlotExportFilename, exportPlotSvg } from "./plotExport";
+import { createPlotToolbar } from "./plotToolbar";
+import { PlotDataController } from "./plotData";
+
+const EMPTY = new Float64Array(0), IDLE_READOUT = "X —  Y —";
 type DragState = { id: number; x: number; y: number };
 const columnLabel = (c: TableColumnMeta): string => c.unit !== "" ? `${c.name} (${c.unit})` : c.name;
 const axisLabel = (c: TableColumnMeta): string => c.unit !== "" ? `${c.name} [${c.unit}]` : c.name;
-function countFinitePairs(xs: ArrayLike<number>, ys: ArrayLike<number>): number {
-  const count = Math.min(xs.length, ys.length);
-  let finite = 0;
-  for (let i = 0; i < count; i += 1) {
-    if (Number.isFinite(xs[i]) && Number.isFinite(ys[i])) finite += 1;
-  }
-  return finite;
-}
-function makeSelect(
-  labelText: string, options: ReadonlyArray<readonly [string, string]>,
-  onChange: (value: string) => void,
-): { label: HTMLLabelElement; select: HTMLSelectElement } {
-  const label = document.createElement("label");
-  label.className = "plot-control";
-  const span = document.createElement("span");
-  span.textContent = labelText;
-  const select = document.createElement("select");
-  for (const [value, text] of options) {
-    const option = document.createElement("option");
-    option.value = value; option.textContent = text; select.appendChild(option);
-  }
-  select.addEventListener("change", () => onChange(select.value));
-  label.append(span, select);
-  return { label, select };
-}
-function makeButton(text: string, onClick: () => void): HTMLButtonElement {
-  const button = document.createElement("button");
-  button.type = "button"; button.className = "plot-btn"; button.textContent = text;
-  button.addEventListener("click", onClick);
-  return button;
-}
+const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error);
+
 /** Render the interactive Canvas 2D plot viewer for a table. */
-export function renderPlotView(
-  container: HTMLElement, schema: TableSchema, source: TableDataSource,
-): void {
+export function renderPlotView(container: HTMLElement, schema: TableSchema, source: TableDataSource): void {
   container.textContent = "";
   const columns = schema.columns.filter((column) => column.plottable);
   if (columns.length < 2) {
     const notice = document.createElement("p");
     notice.className = "table-placeholder";
     notice.textContent = "Plot needs at least two plottable numeric columns.";
-    container.appendChild(notice);
-    return;
+    container.appendChild(notice); return;
   }
-  const root = document.createElement("div");
-  root.className = "plot-viewer";
   let xCol = columns[0], yCol = columns[1];
-  let mode: PlotMode = "scatter";
-  let xs: Float64Array | null = null, ys: Float64Array | null = null;
-  let bounds: PlotBounds | null = null, initialBounds: PlotBounds | null = null;
-  let finitePairs = 0, stride = 1, requestSeq = 0, viewW = 0, viewH = 0, dpr = 1;
-  let hover: HoverHit | null = null, drag: DragState | null = null;
-  let loading = false, exporting = false;
+  let mode: PlotMode = "scatter", xScale: AxisScale = "linear", yScale: AxisScale = "linear";
+  let errCol: TableColumnMeta | null = null, binCount = 20;
+  let exporting = false, exportError: string | null = null;
+  let hover: HoverHit | null = null, hoverBin = -1, drag: DragState | null = null;
+  let viewW = 0, viewH = 0, dpr = 1;
   let palette: PlotPalette = readPlotPalette(document.documentElement);
   let plotRect: PlotRect = computePlotRect(0, 0);
-  const cache = new Map<number, Float64Array>();
-  const toolbar = document.createElement("div");
-  toolbar.className = "plot-toolbar";
-  const columnOptions = columns.map((c) => [String(c.index), columnLabel(c)] as const);
-  const xPick = makeSelect("X", columnOptions, (value) => onColumnChange("x", value));
-  const yPick = makeSelect("Y", columnOptions, (value) => onColumnChange("y", value));
-  xPick.select.value = String(xCol.index); yPick.select.value = String(yCol.index);
-  const modePick = makeSelect("Mode", [["scatter", "Scatter"], ["line", "Line"]], (value) => {
-    mode = value === "line" ? "line" : "scatter";
-    hover = null; updateReadout(); draw();
-  });
-  const resetBtn = makeButton("Reset", resetView);
-  const exportBtn = makeButton("Export PNG", () => void exportCurrent());
-  exportBtn.disabled = true;
-  const status = document.createElement("span");
-  status.className = "plot-status";
-  toolbar.append(xPick.label, yPick.label, modePick.label, resetBtn, exportBtn, status);
-  const viewport = document.createElement("div"); viewport.className = "plot-viewport";
-  const canvas = document.createElement("canvas"); canvas.className = "plot-canvas";
-  const overlay = document.createElement("div");
+  const root = document.createElement("div"), viewport = document.createElement("div");
+  const canvas = document.createElement("canvas"), overlay = document.createElement("div"), readout = document.createElement("div");
+  root.className = "plot-viewer"; viewport.className = "plot-viewport"; canvas.className = "plot-canvas";
   overlay.className = "plot-overlay"; overlay.hidden = true;
-  viewport.append(canvas, overlay);
-  const readout = document.createElement("div");
   readout.className = "plot-readout"; readout.textContent = IDLE_READOUT;
-  root.append(toolbar, viewport, readout);
-  container.appendChild(root);
-  let resizeObserver: ResizeObserver | null = null;
-  let themeObserver: MutationObserver | null = null;
-  function cleanupObservers(): void {
-    resizeObserver?.disconnect(); themeObserver?.disconnect();
-    resizeObserver = null; themeObserver = null;
-  }
+  viewport.append(canvas, overlay);
+  const toolbar = createPlotToolbar({
+    columns, onX: onXChange, onY: onYChange, onMode: onModeChange, onErr: onErrChange,
+    onXScale: onXScale, onYScale: onYScale, onBins: onBins,
+    onReset: resetView, onExportPng: () => void exportCurrentPng(), onExportSvg: exportCurrentSvg,
+  }, {
+    xIndex: xCol.index, yIndex: yCol.index, mode, errIndex: null, xScale, yScale, binCount,
+    loading: false, errLoading: false, exporting: false, canExport: false, canReset: false,
+    status: "", statusIsError: false,
+  });
+  root.append(toolbar.element, viewport, readout); container.appendChild(root);
+  const data = new PlotDataController(source, {
+    onChange: handleDataChange, onErrColumnFailed: () => { errCol = null; syncConfig(); },
+  });
+  let resizeObserver: ResizeObserver | null = null, themeObserver: MutationObserver | null = null;
+  const findColumn = (index: number): TableColumnMeta | undefined => columns.find((c) => c.index === index);
+
+  function cleanupObservers(): void { resizeObserver?.disconnect(); themeObserver?.disconnect(); resizeObserver = null; themeObserver = null; }
   function attached(): boolean {
     if (root.isConnected) return true;
-    cleanupObservers();
-    return false;
+    cleanupObservers(); return false;
   }
-  function showOverlay(text: string, isError: boolean): void {
-    overlay.textContent = text; overlay.hidden = false;
-    overlay.classList.toggle("is-error", isError);
-  }
-  function hideOverlay(): void {
-    overlay.hidden = true; overlay.textContent = ""; overlay.classList.remove("is-error");
+  function syncConfig(): void { data.setConfig({ xCol, yCol, mode, xScale, yScale, errCol, binCount }); }
+  function clearTransientError(): void { exportError = null; data.setStatusError(null); }
+  function showOverlay(text: string, isError: boolean): void { overlay.textContent = text; overlay.hidden = false; overlay.classList.toggle("is-error", isError); }
+  function hideOverlay(): void { overlay.hidden = true; overlay.textContent = ""; overlay.classList.remove("is-error"); }
+  function syncOverlay(): void {
+    const s = data.state;
+    if (s.loading) showOverlay("Loading columns…", false);
+    else if (s.loadError !== null) showOverlay(s.loadError, true);
+    else if (exportError !== null) showOverlay(exportError, true);
+    else hideOverlay();
   }
   function updateReadout(): void {
-    const text = hover === null ? IDLE_READOUT
-      : `X ${formatCellValue(hover.x)}  Y ${formatCellValue(hover.y)}  (row #${hover.index + 1})`;
+    let text = IDLE_READOUT;
+    if (mode === "histogram") {
+      const bin = hoverBin >= 0 ? data.state.bins[hoverBin] : undefined;
+      if (bin !== undefined) text = `[${formatCellValue(bin.start)}, ${formatCellValue(bin.end)})  Count ${bin.count.toLocaleString()}`;
+    } else if (hover !== null) text = `X ${formatCellValue(hover.x)}  Y ${formatCellValue(hover.y)}  (row #${hover.index + 1})`;
     if (readout.textContent !== text) readout.textContent = text;
   }
+  function emptyMessage(): string {
+    const s = data.state;
+    if (mode === "histogram") return "No finite values in selected column.";
+    if (s.skippedLog > 0 && s.finiteCount === 0) return "No positive values remain for log scale.";
+    return "No finite data points in selected columns.";
+  }
   function updateControls(): void {
-    exportBtn.disabled = exporting || loading || finitePairs === 0 || xs === null || ys === null;
-    if (loading) status.textContent = "Loading columns…";
-    else if (finitePairs === 0) status.textContent = "0 finite pairs";
-    else status.textContent = `${finitePairs.toLocaleString()} finite pairs${stride > 1 ? ` · showing 1/${stride}` : ""}`;
+    const s = data.state;
+    let status = "", statusIsError = false;
+    if (s.statusError !== null) { status = s.statusError; statusIsError = true; }
+    else if (s.loading) status = "Loading columns…";
+    else if (s.errLoading) status = "Loading error column…";
+    else if (mode === "histogram") {
+      status = s.finiteCount === 0 ? "0 finite values"
+        : `${s.finiteCount.toLocaleString()} finite values · ${s.bins.length} bin${s.bins.length === 1 ? "" : "s"}`;
+    } else {
+      const base = `${s.finiteCount.toLocaleString()} finite pairs${s.stride > 1 ? ` · showing 1/${s.stride}` : ""}`;
+      if (s.skippedLog > 0) {
+        status = s.finiteCount === 0 ? `No positive values remain for log scale · skipped ${s.skippedLog}`
+          : `${base} · Skipped ${s.skippedLog} non-positive value${s.skippedLog === 1 ? "" : "s"} for log scale`;
+      } else status = s.finiteCount === 0 ? "0 finite pairs" : base;
+    }
+    toolbar.update({
+      xIndex: xCol.index, yIndex: yCol.index, mode, errIndex: errCol?.index ?? null, xScale, yScale, binCount,
+      loading: s.loading, errLoading: s.errLoading, exporting,
+      canExport: !s.loading && !s.errLoading && !exporting && s.bounds !== null,
+      canReset: !s.loading && !s.errLoading && s.bounds !== null && s.initialBounds !== null,
+      status, statusIsError,
+    });
   }
   function draw(): void {
     if (viewW <= 0 || viewH <= 0) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+    const s = data.state, histogram = mode === "histogram";
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     plotRect = drawPlot(ctx, viewW, viewH, {
-      xs: xs ?? EMPTY, ys: ys ?? EMPTY, bounds,
-      xLabel: axisLabel(xCol), yLabel: axisLabel(yCol), mode, palette, hover,
+      xs: s.xs ?? EMPTY, ys: s.ys ?? EMPTY, bounds: s.bounds,
+      xLabel: histogram ? columnLabel(xCol) : axisLabel(xCol), yLabel: histogram ? "Count" : axisLabel(yCol),
+      mode, palette, hover: histogram ? null : hover, xScale, yScale,
+      errs: histogram ? null : s.errs, bins: s.bins, emptyMessage: emptyMessage(),
     });
   }
   function resize(): void {
-    const box = viewport.getBoundingClientRect();
-    const w = Math.floor(box.width), h = Math.floor(box.height);
+    const box = viewport.getBoundingClientRect(), w = Math.floor(box.width), h = Math.floor(box.height);
     if (w <= 0 || h <= 0) return;
-    viewW = w; viewH = h;
-    dpr = Math.max(1, window.devicePixelRatio || 1);
+    viewW = w; viewH = h; dpr = Math.max(1, window.devicePixelRatio || 1);
     const bw = Math.max(1, Math.round(w * dpr)), bh = Math.max(1, Math.round(h * dpr));
     if (canvas.width !== bw) canvas.width = bw;
     if (canvas.height !== bh) canvas.height = bh;
     canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
     palette = readPlotPalette(root); draw();
   }
-  function getColumn(index: number): Promise<Float64Array> {
-    const cached = cache.get(index);
-    if (cached !== undefined) return Promise.resolve(cached);
-    return source.getColumn(index).then((values) => { cache.set(index, values); return values; });
+  function handleDataChange(): void {
+    if (!attached()) return;
+    hover = null; hoverBin = -1; updateReadout();
+    syncOverlay(); updateControls(); draw();
   }
-  function loadColumns(): void {
-    const seq = ++requestSeq;
-    loading = true; hover = null;
-    xs = null; ys = null; bounds = null; initialBounds = null;
-    finitePairs = 0; stride = 1;
-    updateReadout(); updateControls();
-    showOverlay("Loading columns…", false);
-    draw();
-    Promise.all([getColumn(xCol.index), getColumn(yCol.index)]).then(
-      ([xValues, yValues]) => {
-        if (seq !== requestSeq) return;
-        if (!attached()) { loading = false; return; }
-        xs = xValues; ys = yValues;
-        bounds = computePlotBounds(xValues, yValues);
-        initialBounds = bounds === null ? null : { ...bounds };
-        finitePairs = countFinitePairs(xValues, yValues);
-        stride = computeRenderStride(Math.min(xValues.length, yValues.length));
-        loading = false; hideOverlay(); updateControls(); draw();
-      },
-      (error: unknown) => {
-        if (seq !== requestSeq) return;
-        if (!attached()) { loading = false; return; }
-        loading = false;
-        const message = error instanceof Error ? error.message : String(error);
-        if (message === "superseded") { hideOverlay(); updateControls(); return; }
-        showOverlay(`Could not load columns: ${message}`, true);
-        updateControls();
-      },
-    );
+  function onXChange(index: number): void {
+    const next = findColumn(index);
+    if (next === undefined || next.index === xCol.index) return;
+    xCol = next; xScale = "linear";
+    clearTransientError(); syncConfig(); data.load();
   }
-  function onColumnChange(axis: "x" | "y", value: string): void {
-    const next = columns.find((column) => column.index === Number(value));
-    if (next === undefined) return;
-    if (axis === "x") { if (next.index === xCol.index) return; xCol = next; }
-    else { if (next.index === yCol.index) return; yCol = next; }
-    loadColumns();
+  function onYChange(index: number): void {
+    const next = findColumn(index);
+    if (next === undefined || next.index === yCol.index) return;
+    yCol = next; yScale = "linear";
+    clearTransientError(); syncConfig(); data.load();
+  }
+  function onModeChange(next: PlotMode): void {
+    if (next === mode) return;
+    const wasHistogram = mode === "histogram";
+    mode = next; drag = null; viewport.classList.remove("is-dragging");
+    if (mode === "histogram") xScale = "linear";
+    clearTransientError(); syncConfig();
+    if (mode === "histogram" || wasHistogram || data.state.xs === null || data.state.ys === null) data.load();
+    else data.refresh();
+  }
+  function onErrChange(index: number | null): void {
+    const next = index === null ? null : findColumn(index) ?? null;
+    if ((next?.index ?? null) === (errCol?.index ?? null)) return;
+    errCol = next; clearTransientError(); syncConfig();
+    if (mode === "histogram" || next === null) { data.clearErrorLoad(); data.refresh(); return; }
+    if (data.state.loading || data.state.xs === null || data.state.ys === null) {
+      data.clearErrorLoad(); updateControls(); return;
+    }
+    data.loadErrors();
+  }
+  function onXScale(next: AxisScale): void {
+    if (mode === "histogram" || next === xScale) return;
+    xScale = next; clearTransientError(); syncConfig(); data.refresh();
+  }
+  function onYScale(next: AxisScale): void {
+    if (next === yScale) return;
+    yScale = next; clearTransientError(); syncConfig(); data.refresh();
+  }
+  function onBins(count: number): void {
+    if (count === binCount) return;
+    binCount = count; exportError = null; syncConfig();
+    if (mode === "histogram" && !data.state.loading) data.refresh(); else updateControls();
   }
   function resetView(): void {
-    if (initialBounds !== null) bounds = { ...initialBounds };
-    hover = null; updateReadout(); draw();
+    if (data.state.initialBounds === null) return;
+    data.state.bounds = { ...data.state.initialBounds };
+    hover = null; hoverBin = -1; updateReadout(); draw();
   }
   function eventPos(event: { clientX: number; clientY: number }): { px: number; py: number } {
     const box = canvas.getBoundingClientRect();
     return { px: event.clientX - box.left, py: event.clientY - box.top };
   }
-  async function exportCurrent(): Promise<void> {
-    if (exporting || loading || bounds === null || xs === null || ys === null || finitePairs === 0) return;
-    exporting = true; updateControls();
+  function exportLabels(): { histogram: boolean; xLabel: string; yLabel: string; yName: string } {
+    const histogram = mode === "histogram";
+    return {
+      histogram, xLabel: histogram ? columnLabel(xCol) : axisLabel(xCol),
+      yLabel: histogram ? "Count" : axisLabel(yCol), yName: histogram ? "histogram" : yCol.name,
+    };
+  }
+  async function exportCurrentPng(): Promise<void> {
+    const s = data.state;
+    if (exporting || s.loading || s.errLoading || s.bounds === null) return;
+    exporting = true; exportError = null; syncOverlay(); updateControls();
+    const { histogram, xLabel, yLabel, yName } = exportLabels();
     try {
       await exportPlotPng({
-        xs, ys, bounds, xLabel: axisLabel(xCol), yLabel: axisLabel(yCol),
-        xName: xCol.name, yName: yCol.name, mode, label: source.label,
+        xs: s.xs ?? EMPTY, ys: s.ys ?? EMPTY, bounds: s.bounds, xLabel, yLabel,
+        mode, xScale, yScale, errs: histogram ? null : s.errs, bins: s.bins,
+        xName: xCol.name, yName, label: source.label,
       });
-      if (attached()) hideOverlay();
     } catch (error) {
-      if (attached()) {
-        const message = error instanceof Error ? error.message : String(error);
-        showOverlay(`PNG export failed: ${message}`, true);
-      }
+      if (attached()) { exportError = `PNG export failed: ${messageOf(error)}`; syncOverlay(); }
     } finally {
-      exporting = false;
-      if (attached()) updateControls();
+      exporting = false; if (attached()) updateControls();
     }
+  }
+  function exportCurrentSvg(): void {
+    const s = data.state;
+    if (exporting || s.loading || s.errLoading || s.bounds === null) return;
+    exportError = null;
+    const { histogram, xLabel, yLabel, yName } = exportLabels();
+    const title = source.label !== undefined && source.label !== ""
+      ? `${source.label} — ${histogram ? `${xLabel} histogram` : `${yLabel} vs ${xLabel}`}`
+      : histogram ? `${xLabel} histogram` : `${yLabel} vs ${xLabel}`;
+    try {
+      exportPlotSvg({
+        mode, bounds: s.bounds, xLabel, yLabel, xScale, yScale,
+        xs: s.xs ?? EMPTY, ys: s.ys ?? EMPTY, errs: histogram ? null : s.errs, bins: s.bins, title,
+      }, buildPlotExportFilename(source.label, xCol.name, yName, "svg"));
+    } catch (error) { exportError = `SVG export failed: ${messageOf(error)}`; }
+    if (attached()) { syncOverlay(); updateControls(); }
+  }
+  function clearHover(): void {
+    if (hover === null && hoverBin < 0) return;
+    const hadScatterHover = hover !== null;
+    hover = null; hoverBin = -1; updateReadout();
+    if (hadScatterHover) draw();
   }
   viewport.addEventListener("wheel", (event) => {
     event.preventDefault();
-    if (bounds === null || initialBounds === null || xs === null || ys === null) return;
-    const { px, py } = eventPos(event);
-    const anchor = canvasToData(px, py, bounds, plotRect);
+    const s = data.state;
+    if (s.bounds === null || s.initialBounds === null) return;
+    const { px, py } = eventPos(event), anchor = canvasToDataScaled(px, py, s.bounds, plotRect, xScale, yScale);
     const delta = Math.max(-300, Math.min(300, event.deltaY));
-    bounds = zoomPlotBounds(bounds, 1.0015 ** -delta, anchor.x, anchor.y, initialBounds);
-    hover = null; updateReadout(); draw();
+    s.bounds = zoomPlotBoundsScaled(s.bounds, 1.0015 ** -delta, anchor.x, anchor.y, s.initialBounds, xScale, yScale);
+    hover = null; hoverBin = -1; updateReadout(); draw();
   }, { passive: false });
   viewport.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || bounds === null) return;
+    if (event.button !== 0 || data.state.bounds === null) return;
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
     viewport.classList.add("is-dragging");
     if (typeof viewport.setPointerCapture === "function") viewport.setPointerCapture(event.pointerId);
-    hover = null; updateReadout(); draw();
+    hover = null; hoverBin = -1; updateReadout(); draw();
   });
   function endDrag(event: PointerEvent): void {
     if (drag === null || event.pointerId !== drag.id) return;
     drag = null; viewport.classList.remove("is-dragging");
-    const captured = typeof viewport.hasPointerCapture === "function" && viewport.hasPointerCapture(event.pointerId);
-    if (captured) viewport.releasePointerCapture(event.pointerId);
+    if (typeof viewport.hasPointerCapture === "function" && viewport.hasPointerCapture(event.pointerId)) {
+      viewport.releasePointerCapture(event.pointerId);
+    }
   }
   viewport.addEventListener("pointerup", endDrag);
   viewport.addEventListener("pointercancel", endDrag);
-  function clearHover(): void {
-    if (hover === null) return;
-    hover = null; updateReadout(); draw();
-  }
   viewport.addEventListener("pointermove", (event) => {
+    const s = data.state;
     if (drag !== null && event.pointerId === drag.id) {
       const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
       drag.x = event.clientX; drag.y = event.clientY;
-      if (bounds !== null) { bounds = panPlotBounds(bounds, dx, dy, plotRect); draw(); }
+      if (s.bounds !== null) { s.bounds = panPlotBoundsScaled(s.bounds, dx, dy, plotRect, xScale, yScale); draw(); }
       return;
     }
-    if (event.pointerType !== "mouse" && event.pointerType !== "pen") return;
-    if (bounds === null || xs === null || ys === null) return;
+    if ((event.pointerType !== "mouse" && event.pointerType !== "pen") || s.bounds === null) return;
     const { px, py } = eventPos(event);
-    const inside = px >= plotRect.x && px <= plotRect.x + plotRect.w &&
-      py >= plotRect.y && py <= plotRect.y + plotRect.h;
-    if (!inside) { clearHover(); return; }
-    const hit = findNearestPoint(xs, ys, bounds, plotRect, px, py);
+    const inside = px >= plotRect.x && px <= plotRect.x + plotRect.w && py >= plotRect.y && py <= plotRect.y + plotRect.h;
+    if (!inside || s.bins.length === 0 && mode === "histogram") { clearHover(); return; }
+    if (mode === "histogram") {
+      const x = canvasToDataScaled(px, py, s.bounds, plotRect, xScale, yScale).x;
+      const index = s.bins.findIndex((bin, i) => x >= bin.start && (x < bin.end || (i === s.bins.length - 1 && x <= bin.end)));
+      if (index < 0) { clearHover(); return; }
+      if (index !== hoverBin) { hoverBin = index; updateReadout(); }
+      return;
+    }
+    if (s.xs === null || s.ys === null) return;
+    const hit = findNearestPointScaled(s.xs, s.ys, s.bounds, plotRect, px, py, xScale, yScale);
     if (hit === null) { clearHover(); return; }
     if (hover !== null && hover.index === hit.index && hover.px === hit.px && hover.py === hit.py) return;
     hover = hit; updateReadout(); draw();
   });
   viewport.addEventListener("pointerleave", () => { if (drag === null) clearHover(); });
   viewport.addEventListener("dblclick", resetView);
-  if (typeof ResizeObserver === "function") {
-    resizeObserver = new ResizeObserver(() => { if (attached()) resize(); });
-    resizeObserver.observe(viewport);
-  }
+  if (typeof ResizeObserver === "function") { resizeObserver = new ResizeObserver(() => { if (attached()) resize(); }); resizeObserver.observe(viewport); }
   if (typeof MutationObserver === "function") {
     themeObserver = new MutationObserver(() => {
       if (!attached()) return;
@@ -273,7 +295,5 @@ export function renderPlotView(
     });
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   }
-  resize();
-  updateControls();
-  loadColumns();
+  resize(); syncConfig(); updateControls(); data.load();
 }

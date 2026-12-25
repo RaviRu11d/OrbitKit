@@ -15,6 +15,15 @@ export interface HoverHit {
   distSq: number;
 }
 
+/** Plot area inside a canvas, leaving room for ticks and axis titles. */
+export function computePlotRect(width: number, height: number): PlotRect {
+  const w = Number.isFinite(width) ? Math.max(0, width) : 0;
+  const h = Number.isFinite(height) ? Math.max(0, height) : 0;
+  const left = Math.min(72, w * 0.3), right = Math.min(18, w * 0.06);
+  const top = Math.min(24, h * 0.12), bottom = Math.min(48, h * 0.2);
+  return { x: left, y: top, w: Math.max(0, w - left - right), h: Math.max(0, h - top - bottom) };
+}
+
 function padAxis(min: number, max: number, padFraction: number): [number, number] {
   if (max > min) {
     const pad = (max - min) * padFraction;
