@@ -111,7 +111,8 @@ export function getToolForFormat(format: ToolFormat): ToolSpec | null {
 
 /** Known tool routes map to a tool launch view; anything else is the dashboard. */
 export function parseHashRoute(hash: string): HashRoute {
-  const normalized = hash.trim().toLowerCase().replace(/\/+$/, "");
+  const path = hash.split("?", 1)[0] ?? "";
+  const normalized = path.trim().toLowerCase().replace(/\/+$/, "");
   if (normalized === "#/fits") return { kind: "tool", toolId: "fits" };
   if (normalized === "#/tables") return { kind: "tool", toolId: "tables" };
   return { kind: "dashboard" };

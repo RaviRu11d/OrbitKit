@@ -13,6 +13,7 @@ import { renderFileInfo } from './viewers/metadataPanel';
 import { createHomeView, installWindowFileDrop, type HomeView } from './viewers/homeView';
 import { createTabBar } from './viewers/tabBar';
 import { initThemeToggle } from './core/theme';
+import { createShellExtras } from './core/shellExtras';
 import { registerSW } from 'virtual:pwa-register';
 
 interface Layout {
@@ -27,6 +28,7 @@ interface Layout {
   fileInfo: HTMLElement;
   metadataCards: HTMLElement;
   themeToggle: HTMLButtonElement;
+  paletteTrigger: HTMLButtonElement;
   tabBar: HTMLElement;
 }
 
@@ -43,6 +45,7 @@ function getElements(): Layout {
     fileInfo: 'file-info',
     metadataCards: 'metadata-cards',
     themeToggle: 'theme-toggle',
+    paletteTrigger: 'command-palette-button',
     tabBar: 'tab-bar',
   };
   const missing: string[] = [];
@@ -69,6 +72,7 @@ const sessions = new Map<string, TabSession>();
 let homeView: HomeView | null = null;
 let homeHost: HTMLElement | null = null;
 let route: HashRoute = { kind: 'dashboard' };
+let extras: ReturnType<typeof createShellExtras> | null = null;
 
 // Each session and home view now owns its own hosts inside the shared panes.
 layout.viewer.textContent = '';
@@ -77,6 +81,7 @@ layout.metadataCards.textContent = '';
 
 function showError(message: string): void {
   layout.errorMessage.textContent = message;
+  extras?.noteError(message);
   layout.errorBanner.classList.remove('hidden');
 }
 
@@ -163,6 +168,7 @@ function applyRoute(next: HashRoute): void {
 }
 
 async function openFile(file: File): Promise<void> {
+  extras?.noteFile(file);
   const opened = model.open({ fileName: file.name, label: shortenFileName(file.name) });
   if (!opened.ok) {
     showError(opened.notice);
@@ -182,6 +188,7 @@ async function openFile(file: File): Promise<void> {
     const info = await session.manager.loadFile(file);
     if (session.disposed) return;
     session.info = info;
+    extras?.noteInfo(info);
     if (info.fitsError) session.error = info.fitsError;
     const tool = getToolForFormat(info.format as ToolFormat);
     model.update(tab.id, {
@@ -244,6 +251,13 @@ const tabBar = createTabBar(layout.tabBar, {
 
 function main(): void {
   initThemeToggle(layout.themeToggle);
+  extras = createShellExtras({
+    errorBanner: layout.errorBanner, errorDismiss: layout.errorDismiss,
+    paletteButton: layout.paletteTrigger, themeToggle: layout.themeToggle,
+    openFile: (file) => { void openFile(file); }, openPicker,
+    navigate, activateTab, closeTab,
+    getTabs: () => model.tabs(), getActiveTabId: () => model.activeId(),
+  });
   layout.errorDismiss.addEventListener('click', () => {
     const active = model.active();
     const session = active === null ? undefined : sessions.get(active.id);

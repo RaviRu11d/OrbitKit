@@ -18,7 +18,7 @@ describe("hash routing", () => {
       "#/",
       "#/unknown",
       "#/fits/extra",
-      "#/tables?x=1",
+      "#/unknown?theme=light",
       "#dashboard",
     ]) {
       expect(parseHashRoute(hash)).toEqual({ kind: "dashboard" });
@@ -30,6 +30,18 @@ describe("hash routing", () => {
     expect(parseHashRoute("#/tables")).toEqual({ kind: "tool", toolId: "tables" });
     expect(parseHashRoute("#/fits/")).toEqual({ kind: "tool", toolId: "fits" });
     expect(parseHashRoute(" #/TABLES ")).toEqual({ kind: "tool", toolId: "tables" });
+  });
+
+  it("ignores query parameters such as view-state theme overrides", () => {
+    expect(parseHashRoute("#/fits?theme=light")).toEqual({ kind: "tool", toolId: "fits" });
+    expect(parseHashRoute("#/fits/?theme=dark")).toEqual({ kind: "tool", toolId: "fits" });
+    expect(parseHashRoute("#/tables?x=1")).toEqual({ kind: "tool", toolId: "tables" });
+    expect(parseHashRoute("#/tables?theme=light&x=1")).toEqual({
+      kind: "tool",
+      toolId: "tables",
+    });
+    expect(parseHashRoute("#/?theme=light")).toEqual({ kind: "dashboard" });
+    expect(parseHashRoute("#/fits?")).toEqual({ kind: "tool", toolId: "fits" });
   });
 });
 
