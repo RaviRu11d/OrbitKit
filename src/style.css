@@ -1660,3 +1660,135 @@ body {
 /* Plot Builder toolbar states */
 .plot-toggle.is-active { border-color: var(--accent); color: var(--accent); background: var(--selected-bg); }
 .plot-status.is-error { color: var(--danger); }
+
+/* Multi-file workspace: top strip, tab bar, and per-tab hidden hosts */
+#app {
+  grid-template-rows: auto 1fr;
+}
+
+#workspace-top {
+  display: flex;
+  flex-direction: column;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  min-width: 0;
+}
+
+#tab-bar {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: thin;
+}
+#tab-bar[hidden] { display: none; }
+
+.tab-item {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-width: 0;
+  max-width: 230px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+}
+.tab-item:hover { border-color: var(--accent); }
+.tab-item.is-active {
+  border-color: var(--accent);
+  background: var(--selected-bg);
+}
+
+.tab-tab {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 5px 4px 5px 10px;
+  border: 0;
+  border-radius: 5px 0 0 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tab-tab:focus-visible,
+.tab-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab-format {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1.4;
+  letter-spacing: 0.03em;
+}
+.tab-status {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+.tab-status.is-loading { color: var(--accent); }
+.tab-status.is-error { color: var(--danger); }
+
+.tab-close {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 0 5px 5px 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.tab-close:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.home-host {
+  width: 100%;
+  min-width: 0;
+}
+
+.tab-host {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.tab-host[hidden] { display: none; }
+.tab-viewer-host {
+  flex: 1 1 0;
+  height: 100%;
+}
+.tab-list-host { flex: 0 0 auto; }
+.tab-cards-host {
+  flex: 1 1 0;
+  overflow: hidden;
+}

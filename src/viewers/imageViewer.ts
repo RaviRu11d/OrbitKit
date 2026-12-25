@@ -14,50 +14,12 @@ import {
   type StretchMode,
 } from "../utils/stretch";
 import { parseWcs, type WcsParseResult } from "../utils/wcs";
+import {
+  COLORMAP_OPTIONS, INTERVAL_OPTIONS, STRETCH_OPTIONS, createLabeled, createSelect,
+} from "./imageControls";
 import { PanZoomController } from "./panZoom";
 import { ReadoutBar } from "./readoutBar";
 import { WebGL2ImageRenderer } from "./webglRenderer";
-
-const STRETCH_OPTIONS: ReadonlyArray<readonly [StretchMode, string]> = [
-  ["linear", "Linear"], ["sqrt", "Sqrt"], ["log", "Log"], ["asinh", "Asinh"],
-];
-
-const INTERVAL_OPTIONS: ReadonlyArray<readonly [IntervalMode, string]> = [
-  ["zscale", "ZScale"], ["p99.5", "99.5%"], ["p99", "99%"],
-  ["p95", "95%"], ["minmax", "Min-Max"],
-];
-
-const COLORMAP_OPTIONS: ReadonlyArray<readonly [ColormapName, string]> = [
-  ["grayscale", "Grayscale"], ["viridis", "Viridis"], ["plasma", "Plasma"],
-  ["inferno", "Inferno"], ["magma", "Magma"],
-];
-
-function createSelect<T extends string>(
-  label: string,
-  options: ReadonlyArray<readonly [T, string]>,
-  value: T,
-  onChange: (next: T) => void,
-): HTMLSelectElement {
-  const select = document.createElement("select");
-  select.setAttribute("aria-label", label);
-  for (const [optionValue, text] of options) {
-    const option = document.createElement("option");
-    option.value = optionValue;
-    option.textContent = text;
-    select.appendChild(option);
-  }
-  select.value = value;
-  select.addEventListener("change", () => onChange(select.value as T));
-  return select;
-}
-
-function createLabeled(text: string, control: HTMLElement): HTMLLabelElement {
-  const label = document.createElement("label");
-  label.className = "image-control";
-  label.textContent = text;
-  label.appendChild(control);
-  return label;
-}
 
 /**
  * Persistent image viewer: one DOM tree, one canvas, and one WebGL2
@@ -273,26 +235,45 @@ class PreviewViewer {
       `${this.interval} [${formatPixelValue(vmin)}, ${formatPixelValue(vmax)}] ` +
       `(${this.mode})`;
   }
+
+  /** Releases GPU resources and detaches this viewer's DOM tree. */
+  dispose(): void {
+    this.gl?.dispose();
+    this.gl = null;
+    this.ctx = null;
+    this.panZoom?.dispose();
+    this.panZoom = null;
+    this.preview = null;
+    this.root.remove();
+  }
 }
 
-let viewer: PreviewViewer | null = null;
+export interface ImageViewer {
+  /** Shows an image in `container`, keeping controls and canvas alive. */
+  render(
+    container: HTMLElement,
+    preview: Preview,
+    cards?: readonly Card[],
+    label?: string,
+  ): void;
+  dispose(): void;
+}
 
 /**
- * Draws one preview into `container`, reusing the single persistent
- * viewer tree. Detaching the tree (hduView clears the pane for loading
- * and non-image HDUs) keeps the canvas and WebGL context alive.
+ * Creates one persistent image viewer owned by a single tab/HDU view.
+ * Detaching its tree when switching HDUs keeps the canvas and WebGL context.
  */
-export function renderPreview(
-  container: HTMLElement,
-  preview: Preview,
-  cards?: readonly Card[],
-  label?: string,
-): void {
-  viewer ??= new PreviewViewer();
-  const attached = viewer.root.parentElement === container;
-  if (!attached) {
-    container.textContent = "";
-    container.appendChild(viewer.root);
-  }
-  viewer.show(preview, cards, !attached, label);
+export function createImageViewer(): ImageViewer {
+  const viewer = new PreviewViewer();
+  return {
+    render(container, preview, cards, label) {
+      const attached = viewer.root.parentElement === container;
+      if (!attached) {
+        container.textContent = "";
+        container.appendChild(viewer.root);
+      }
+      viewer.show(preview, cards, !attached, label);
+    },
+    dispose: () => viewer.dispose(),
+  };
 }

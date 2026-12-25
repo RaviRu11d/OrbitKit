@@ -228,6 +228,14 @@ export class WorkerManager {
     });
   }
 
+  /**
+   * Terminate this manager's worker and reject every in-flight request so a
+   * closed tab cannot leak responses or keep a worker alive. Idempotent.
+   */
+  dispose(): void {
+    this.#stopWorker(new Error("worker disposed"));
+  }
+
   #stopWorker(err?: Error): void {
     if (this.#worker) {
       this.#worker.terminate();

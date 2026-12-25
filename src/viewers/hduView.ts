@@ -8,7 +8,7 @@ import {
 } from "./compressedImageView";
 import { createCubeControls, type CubeControls } from "./cubeControls";
 import { renderCards, renderCsvSummary } from "./metadataPanel";
-import { renderPreview } from "./imageViewer";
+import { createImageViewer } from "./imageViewer";
 import { renderSpectrum } from "./spectrumViewer";
 import { renderTableView } from "./tableViewer";
 import { renderHduList, renderHduSummary } from "./treeSidebar";
@@ -24,6 +24,7 @@ export interface HduViewOptions {
   cards: HTMLElement;
   requestPreview(hduIndex: number, maxDim: number, slice?: number): Promise<Preview>;
   workerManager: TableRequests;
+  onSelect?(index: number): void;
   onError(message: string): void;
 }
 
@@ -44,28 +45,21 @@ function headerCards(summaries: readonly CardSummary[]): Card[] {
   }));
 }
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
+function messageOf(error: unknown): string { return error instanceof Error ? error.message : String(error); }
 
 /** IMAGE HDUs drawn as a flat image: exactly two axes and a known BITPIX. */
-function isDrawableImage(hdu: HduSummary): boolean {
-  return hdu.kind === "IMAGE" && hdu.axes.length === 2 && hdu.bitpix !== null;
-}
+function isDrawableImage(hdu: HduSummary): boolean { return hdu.kind === "IMAGE" && hdu.axes.length === 2 && hdu.bitpix !== null; }
 
 function isCube(hdu: HduSummary): boolean {
-  return hdu.kind === "IMAGE" && hdu.axes.length === 3 &&
-    hdu.axes[0] > 0 && hdu.axes[1] > 0 && hdu.axes[2] > 0;
+  return hdu.kind === "IMAGE" && hdu.axes.length === 3 && hdu.axes[0] > 0 &&
+    hdu.axes[1] > 0 && hdu.axes[2] > 0;
 }
-
 function isSpectrum(hdu: HduSummary): boolean {
   return hdu.kind === "IMAGE" && hdu.axes.length === 1 && hdu.axes[0] > 0;
 }
 
 /** BINTABLE/TABLE HDUs are rendered by the paged table viewer. */
-function isTableHdu(hdu: HduSummary): boolean {
-  return hdu.kind === "BINTABLE" || hdu.kind === "TABLE";
-}
+function isTableHdu(hdu: HduSummary): boolean { return hdu.kind === "BINTABLE" || hdu.kind === "TABLE"; }
 
 export function createHduView(options: HduViewOptions): HduView {
   let hdus: HduSummary[] = [];
@@ -73,15 +67,21 @@ export function createHduView(options: HduViewOptions): HduView {
   let token = 0;
   // Disconnects the spectrum viewer's ResizeObserver/MutationObserver.
   let destroySpectrum: (() => void) | null = null;
+  // Owned image viewer: tabs never share a canvas or swap each other's DOM.
+  let imageViewer: ReturnType<typeof createImageViewer> | null = null;
+  const renderPreview = (
+    container: HTMLElement, preview: Preview, cards: readonly Card[], label: string,
+  ): void => {
+    (imageViewer ??= createImageViewer()).render(container, preview, cards, label);
+  };
 
-  function teardownSpectrum(): void {
-    destroySpectrum?.();
-    destroySpectrum = null;
-  }
+  function teardownSpectrum(): void { destroySpectrum?.(); destroySpectrum = null; }
 
   function clear(): void {
     token++;
     teardownSpectrum();
+    imageViewer?.dispose();
+    imageViewer = null;
     hdus = [];
     options.viewer.textContent = "";
     options.list.textContent = "";
@@ -211,6 +211,7 @@ export function createHduView(options: HduViewOptions): HduView {
     if (hdu === undefined) return;
     token++;
     const current = token;
+    options.onSelect?.(index);
     teardownSpectrum();
     renderHduList(options.list, hdus, index, select);
     renderCards(options.cards, hdu);

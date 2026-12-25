@@ -174,6 +174,19 @@ export class WebGL2ImageRenderer {
     if (this.lut) this.uploadLut();
   };
 
+  /** Releases GPU resources and the WebGL context before a tab closes. */
+  dispose(): void {
+    const gl = this.gl;
+    this.lost = true;
+    this.canvas.removeEventListener("webglcontextlost", this.handleLost);
+    this.canvas.removeEventListener("webglcontextrestored", this.handleRestored);
+    if (this.dataTexture) gl.deleteTexture(this.dataTexture);
+    if (this.lutTexture) gl.deleteTexture(this.lutTexture);
+    if (this.vao) gl.deleteVertexArray(this.vao);
+    if (this.program) gl.deleteProgram(this.program);
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+  }
+
   private uploadData(): void {
     const gl = this.gl;
     if (!this.data) return;

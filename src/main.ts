@@ -1,16 +1,20 @@
 import './style.css';
-import { WorkerManager, type FormatInfo } from './core/workerManager';
 import {
   ALL_ACCEPTED_EXTENSIONS, getToolById, getToolForFormat, parseHashRoute,
   type HashRoute, type ToolFormat, type ToolSpec,
 } from './core/toolRegistry';
+import { createTabModel, shortenFileName } from './core/tabModel';
+import {
+  createTabSession, disposeTabSession, hideTabSession, renderTabResult,
+  showTabMessage, showTabSession, tabFormatLabel, tabSummary,
+  type TabHostPanes, type TabSession,
+} from './core/tabSession';
 import { renderFileInfo } from './viewers/metadataPanel';
-import { createHduView } from './viewers/hduView';
 import { createHomeView, installWindowFileDrop, type HomeView } from './viewers/homeView';
+import { createTabBar } from './viewers/tabBar';
 import { initThemeToggle } from './core/theme';
 import { registerSW } from 'virtual:pwa-register';
 
-const manager = new WorkerManager();
 interface Layout {
   errorBanner: HTMLElement;
   errorMessage: HTMLElement;
@@ -23,6 +27,7 @@ interface Layout {
   fileInfo: HTMLElement;
   metadataCards: HTMLElement;
   themeToggle: HTMLButtonElement;
+  tabBar: HTMLElement;
 }
 
 function getElements(): Layout {
@@ -38,6 +43,7 @@ function getElements(): Layout {
     fileInfo: 'file-info',
     metadataCards: 'metadata-cards',
     themeToggle: 'theme-toggle',
+    tabBar: 'tab-bar',
   };
   const missing: string[] = [];
   const layout = {} as Record<keyof Layout, HTMLElement>;
@@ -53,6 +59,21 @@ function getElements(): Layout {
 }
 
 const layout = getElements();
+const panes: TabHostPanes = {
+  viewer: layout.viewer,
+  list: layout.fileTree,
+  cards: layout.metadataCards,
+};
+const model = createTabModel();
+const sessions = new Map<string, TabSession>();
+let homeView: HomeView | null = null;
+let homeHost: HTMLElement | null = null;
+let route: HashRoute = { kind: 'dashboard' };
+
+// Each session and home view now owns its own hosts inside the shared panes.
+layout.viewer.textContent = '';
+layout.fileTree.textContent = '';
+layout.metadataCards.textContent = '';
 
 function showError(message: string): void {
   layout.errorMessage.textContent = message;
@@ -61,96 +82,72 @@ function showError(message: string): void {
 
 function hideError(): void { layout.errorBanner.classList.add('hidden'); }
 
-function showViewerMessage(text: string, className = ''): void {
-  layout.viewer.textContent = '';
-  const p = document.createElement('p');
-  if (className !== '') p.className = className;
-  p.textContent = text;
-  layout.viewer.appendChild(p);
-}
-
-// HDU list, header cards, and the center pane are owned by hduView.
-const hduView = createHduView({
-  viewer: layout.viewer,
-  list: layout.fileTree,
-  cards: layout.metadataCards,
-  requestPreview: (index, maxDim, slice) => manager.requestPreview(index, maxDim, slice),
-  workerManager: manager,
-  onError: showError,
-});
-let homeView: HomeView | null = null;
-let route: HashRoute = { kind: 'dashboard' };
-let fileOpen = false;
-let loadToken = 0;
-
-function updateChrome(): void {
-  layout.dashboardButton.hidden = route.kind === 'dashboard' && !fileOpen;
-}
+function updateChrome(): void { layout.dashboardButton.hidden = model.activeId() === null && route.kind === 'dashboard'; }
 
 function openPicker(tool: ToolSpec | null): void {
   layout.fileInput.accept = tool === null ? ALL_ACCEPTED_EXTENSIONS : tool.accept;
   layout.fileInput.click();
 }
 
-function syncToolRoute(tool: ToolSpec): void {
-  // replaceState is silent (no hashchange), so the loaded file is not wiped.
+function renderTabs(): void { tabBar.render(model.tabs(), model.activeId()); }
+
+function renderSessionChrome(session: TabSession): void {
+  layout.fileInfo.textContent = '';
+  if (session.info !== null) renderFileInfo(layout.fileInfo, session.info);
+  if (session.error !== null) showError(session.error);
+  else hideError();
+}
+
+function disposeHome(): void {
+  homeView?.dispose();
+  homeView = null;
+  homeHost?.remove();
+  homeHost = null;
+}
+
+function syncRouteToActiveTab(): void {
+  const tab = model.active();
+  if (tab === null || tab.toolId === null) return;
+  const tool = getToolById(tab.toolId);
   route = { kind: 'tool', toolId: tool.id };
+  // replaceState is silent (no hashchange), so the loaded state is not wiped.
   if (window.location.hash !== tool.route) history.replaceState(null, '', tool.route);
 }
 
-function showResult(info: FormatInfo): void {
-  const tool = getToolForFormat(info.format as ToolFormat);
-  if (tool !== null) syncToolRoute(tool);
+function showActiveTab(): void {
+  const tab = model.active();
+  const session = tab === null ? undefined : sessions.get(tab.id);
+  if (tab === null || session === undefined) return;
+  disposeHome();
+  for (const [id, other] of sessions) {
+    if (id !== tab.id) hideTabSession(other);
+  }
+  showTabSession(session);
+  renderSessionChrome(session);
+  syncRouteToActiveTab();
+  renderTabs();
   updateChrome();
-  renderFileInfo(layout.fileInfo, info);
-  if (info.fitsError) {
-    showError(info.fitsError);
-    hduView.clear();
-    showViewerMessage('File identified, but FITS parsing failed.');
-    return;
-  }
-  if (info.fits) {
-    if (info.fits.hdus.length > 0) hduView.setHdus(info.fits.hdus);
-    else { hduView.clear(); showViewerMessage('No HDUs found in this file.'); }
-    return;
-  }
-  if (info.csv) {
-    hduView.showCsv(info, info.csv);
-    return;
-  }
-  hduView.clear();
-  if (info.reason.startsWith('gzip:')) {
-    showViewerMessage('Gzipped FITS is not supported yet.');
-    return;
-  }
-  showViewerMessage('File identified. Parsing arrives in a later phase.');
 }
 
-function clearWorkspace(): void {
-  homeView?.dispose();
-  homeView = null;
-  hduView.clear();
-  layout.fileInfo.textContent = '';
-  hideError();
-}
-
-function mountHome(next: HashRoute): void {
+function showHome(next: HashRoute): void {
   route = next;
-  fileOpen = false;
+  model.activate(null);
+  for (const session of sessions.values()) hideTabSession(session);
+  disposeHome();
+  homeHost = document.createElement('div');
+  homeHost.className = 'home-host';
+  layout.viewer.appendChild(homeHost);
   homeView = createHomeView({
-    container: layout.viewer,
+    container: homeHost,
     route: next,
     onPickFile: (tool) => openPicker(tool),
-    onOpenFile: (file) => { void handleFile(file); },
+    onOpenFile: (file) => { void openFile(file); },
     onNavigate: (hash) => navigate(hash),
   });
+  layout.fileInfo.textContent = '';
+  hideError();
+  renderTabs();
   updateChrome();
-}
-
-function applyRoute(next: HashRoute): void {
-  loadToken++;
-  clearWorkspace();
-  mountHome(next);
 }
 
 function navigate(hash: string): void {
@@ -161,35 +158,98 @@ function navigate(hash: string): void {
   window.location.hash = hash;
 }
 
-async function handleFile(file: File): Promise<void> {
-  const token = ++loadToken;
-  homeView?.dispose();
-  homeView = null;
-  hduView.clear();
-  layout.fileInfo.textContent = '';
-  hideError();
-  fileOpen = true;
-  updateChrome();
-  showViewerMessage('Loading...', 'loading');
+function applyRoute(next: HashRoute): void {
+  showHome(next);
+}
+
+async function openFile(file: File): Promise<void> {
+  const opened = model.open({ fileName: file.name, label: shortenFileName(file.name) });
+  if (!opened.ok) {
+    showError(opened.notice);
+    return;
+  }
+  const tab = opened.tab;
+  const session = createTabSession(tab.id, panes, {
+    onError: (owner, message) => {
+      owner.error = message;
+      if (model.activeId() === owner.id) showError(message);
+    },
+  });
+  sessions.set(tab.id, session);
+  showActiveTab();
+  showTabMessage(session, 'Loading...', 'loading');
   try {
-    const info = await manager.loadFile(file);
-    if (token !== loadToken) return;
-    showResult(info);
-  } catch (err) {
-    if (token !== loadToken) return;
-    const message = err instanceof Error ? err.message : String(err);
-    if (message !== 'superseded') {
-      fileOpen = false;
+    const info = await session.manager.loadFile(file);
+    if (session.disposed) return;
+    session.info = info;
+    if (info.fitsError) session.error = info.fitsError;
+    const tool = getToolForFormat(info.format as ToolFormat);
+    model.update(tab.id, {
+      toolId: tool?.id ?? null,
+      formatLabel: tabFormatLabel(info),
+      summary: tabSummary(info),
+      status: info.fitsError ? 'error' : 'ready',
+    });
+    if (model.activeId() === tab.id) {
+      renderTabResult(session, info);
+      renderSessionChrome(session);
+      syncRouteToActiveTab();
       updateChrome();
-      hduView.clear();
-      showError(message);
     }
+    renderTabs();
+  } catch (err) {
+    if (session.disposed) return;
+    const message = err instanceof Error ? err.message : String(err);
+    if (message === 'superseded' || message === 'worker disposed') return;
+    session.hduView.clear();
+    session.error = message;
+    showTabMessage(session, `Could not load file: ${message}`);
+    model.update(tab.id, { status: 'error' });
+    if (model.activeId() === tab.id) showError(message);
+    renderTabs();
   }
 }
 
+function activateTab(id: string): void {
+  if (model.activeId() === id) return;
+  if (!model.activate(id)) return;
+  showActiveTab();
+}
+
+function closeTab(id: string): void {
+  const wasActive = model.activeId() === id;
+  const result = model.close(id);
+  if (result === null) return;
+  const session = sessions.get(id);
+  if (session !== undefined) {
+    sessions.delete(id);
+    disposeTabSession(session);
+  }
+  if (model.tabs().length === 0) {
+    showHome({ kind: 'dashboard' });
+    if (window.location.hash !== '#/') history.replaceState(null, '', '#/');
+    return;
+  }
+  if (wasActive) showActiveTab();
+  else {
+    renderTabs();
+    updateChrome();
+  }
+}
+
+const tabBar = createTabBar(layout.tabBar, {
+  onActivate: (id) => activateTab(id),
+  onClose: (id) => closeTab(id),
+});
+
 function main(): void {
   initThemeToggle(layout.themeToggle);
-  layout.errorDismiss.addEventListener('click', hideError);
+  layout.errorDismiss.addEventListener('click', () => {
+    const active = model.active();
+    const session = active === null ? undefined : sessions.get(active.id);
+    if (session !== undefined) session.error = null;
+    hideError();
+  });
   layout.dashboardButton.addEventListener('click', () => navigate('#/'));
   window.addEventListener('hashchange', () => {
     applyRoute(parseHashRoute(window.location.hash));
@@ -202,10 +262,11 @@ function main(): void {
   input.addEventListener('change', () => {
     const file = input.files?.[0];
     input.value = '';
-    if (file) void handleFile(file);
+    if (file) void openFile(file);
   });
+  renderTabs();
   applyRoute(parseHashRoute(window.location.hash));
-  installWindowFileDrop((file) => { void handleFile(file); }, () => homeView);
+  installWindowFileDrop((file) => { void openFile(file); }, () => homeView);
 }
 
 main();

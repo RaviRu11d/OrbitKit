@@ -54,6 +54,12 @@ export class PanZoomController {
     this.observer.observe(viewport);
   }
 
+  /** Disconnects resize observation before the viewer tree is discarded. */
+  dispose(): void {
+    this.observer.disconnect();
+    this.viewport.classList.remove("is-dragging");
+  }
+
   /** Sets the preview size in pixels and resets to a fitted view. */
   setImageSize(imgW: number, imgH: number): void {
     this.imgW = Math.max(0, imgW);
