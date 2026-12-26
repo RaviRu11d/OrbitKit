@@ -3,27 +3,27 @@ import type { CsvMetadata } from "../parsers/csvParser";
 import type { Card } from "../parsers/fitsHeader";
 import type { CardSummary, HduSummary } from "../parsers/fitsParser";
 import type { Preview } from "../parsers/fitsPreview";
+import type { VotableSummary } from "../parsers/votableParser";
 import {
   renderCompressedImagePanel, renderHeaderOnlyNotice, renderNotDrawableImageNotice,
 } from "./compressedImageView";
 import { createCubeControls, type CubeControls } from "./cubeControls";
-import { renderCards, renderCsvSummary } from "./metadataPanel";
+import { renderCards } from "./metadataPanel";
 import { createImageViewer } from "./imageViewer";
 import { renderSpectrum } from "./spectrumViewer";
-import { renderTableView } from "./tableViewer";
+import { renderCsvSummary } from "./tabularMetadata";
+import { createVotableView, mountTableView, type TableRequests } from "./votableView";
 import { renderHduList, renderHduSummary } from "./treeSidebar";
 
 /** Largest preview side requested from the worker, in pixels. */
 const PREVIEW_MAX_DIM = 1024;
-
-type TableRequests = Pick<WorkerManager, "getTableSchema" | "getTablePage" | "getTableColumn" | "requestSpectrum">;
 
 export interface HduViewOptions {
   viewer: HTMLElement;
   list: HTMLElement;
   cards: HTMLElement;
   requestPreview(hduIndex: number, maxDim: number, slice?: number): Promise<Preview>;
-  workerManager: TableRequests;
+  workerManager: TableRequests & Pick<WorkerManager, "requestSpectrum">;
   onSelect?(index: number): void;
   onError(message: string): void;
 }
@@ -32,6 +32,7 @@ export interface HduView {
   setHdus(hdus: HduSummary[]): void;
   select(index: number): void;
   showCsv(info: FormatInfo, metadata: CsvMetadata): void;
+  showVotable(info: FormatInfo, summary: VotableSummary): void;
   clear(): void;
 }
 
@@ -69,6 +70,8 @@ export function createHduView(options: HduViewOptions): HduView {
   let destroySpectrum: (() => void) | null = null;
   // Owned image viewer: tabs never share a canvas or swap each other's DOM.
   let imageViewer: ReturnType<typeof createImageViewer> | null = null;
+  // VOTable multi-table controller; disposes the active table viewer.
+  let destroyVotable: (() => void) | null = null;
   const renderPreview = (
     container: HTMLElement, preview: Preview, cards: readonly Card[], label: string,
   ): void => {
@@ -79,6 +82,8 @@ export function createHduView(options: HduViewOptions): HduView {
 
   function clear(): void {
     token++;
+    destroyVotable?.();
+    destroyVotable = null;
     teardownSpectrum();
     imageViewer?.dispose();
     imageViewer = null;
@@ -106,27 +111,7 @@ export function createHduView(options: HduViewOptions): HduView {
 
   /** Mount the existing Table/Plot viewer for an HDU-0-style table source. */
   function showTable(hduIndex: number, label: string, current: number): void {
-    showLoading("Loading table...");
-    options.workerManager.getTableSchema(hduIndex).then(
-      (schema) => {
-        if (current !== token) return;
-        renderTableView(options.viewer, schema, {
-          label,
-          getPage: (start, count) =>
-            options.workerManager.getTablePage(hduIndex, start, count),
-          getColumn: (col) =>
-            options.workerManager.getTableColumn(hduIndex, col),
-        });
-      },
-      (error: unknown) => {
-        if (current !== token) return;
-        const message = messageOf(error);
-        if (message !== "superseded") {
-          showText(`Could not load table: ${message}`);
-          options.onError(message);
-        }
-      },
-    );
+    mountTableView(options, hduIndex, label, () => current === token);
   }
 
   /** 3D IMAGE: slice bar above a persistent image host; only the plane changes. */
@@ -296,5 +281,10 @@ export function createHduView(options: HduViewOptions): HduView {
     showTable(0, info.fileName, current);
   }
 
-  return { setHdus, select, showCsv, clear };
+  function showVotable(info: FormatInfo, summary: VotableSummary): void {
+    clear();
+    destroyVotable = createVotableView(options, info, summary);
+  }
+
+  return { setHdus, select, showCsv, showVotable, clear };
 }

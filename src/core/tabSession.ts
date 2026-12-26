@@ -190,6 +190,10 @@ export function renderTabResult(session: TabSession, info: FormatInfo): void {
     session.hduView.showCsv(info, info.csv);
     return;
   }
+  if (info.votable) {
+    session.hduView.showVotable(info, info.votable);
+    return;
+  }
   session.hduView.clear();
   if (info.reason.startsWith("gzip:")) {
     showTabMessage(session, "Gzipped FITS is not supported yet.");
@@ -225,6 +229,7 @@ export function formatFileSize(bytes: number): string {
 export function tabFormatLabel(info: FormatInfo): string {
   if (info.format === "PARQUET") return "PARQUET";
   if (info.format === "ECSV") return "ECSV";
+  if (info.votable) return "VOTABLE";
   if (info.csv) return info.csv.delimiter === "\t" ? "TSV" : "CSV";
   return info.format;
 }
@@ -237,6 +242,10 @@ export function tabSummary(info: FormatInfo): string {
   }
   if (info.csv) {
     return `${size} · ${info.csv.rowCount.toLocaleString()} rows × ${info.csv.columnCount} cols`;
+  }
+  if (info.votable) {
+    const count = info.votable.tables.length;
+    return `${size} · ${count} table${count === 1 ? "" : "s"}`;
   }
   return size;
 }

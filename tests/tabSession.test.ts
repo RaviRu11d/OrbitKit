@@ -5,6 +5,7 @@ const mockViews = vi.hoisted(() => [] as Array<{
   options: { onSelect?: (index: number) => void };
   selected: number;
   calls: string[];
+  votable?: NonNullable<FormatInfo["votable"]>;
 }>);
 
 vi.mock("../src/viewers/hduView", () => ({
@@ -23,6 +24,15 @@ vi.mock("../src/viewers/hduView", () => ({
         options.onSelect?.(index);
       },
       showCsv: () => { view.calls.push("showCsv"); },
+      showVotable: (
+        _info: FormatInfo,
+        summary: NonNullable<FormatInfo["votable"]>,
+      ) => {
+        view.calls.push("showVotable");
+        view.votable = summary;
+        view.selected = 0;
+        options.onSelect?.(0);
+      },
       clear: () => {
         view.calls.push("clear");
         view.selected = 0;
@@ -37,6 +47,8 @@ import {
   hideTabSession,
   renderTabResult,
   showTabSession,
+  tabFormatLabel,
+  tabSummary,
   type TabHostPanes,
   type TabSession,
 } from "../src/core/tabSession";
@@ -113,9 +125,40 @@ function fitsInfo(fileName: string): FormatInfo {
   };
 }
 
+function votableInfo(fileName: string): FormatInfo {
+  return {
+    format: "VOTABLE",
+    reason: "votable root",
+    fileName,
+    fileSize: 2048,
+    votable: {
+      version: "1.3",
+      tables: [
+        {
+          index: 0, name: "Primary", id: "", resource: "", resourceDescription: "",
+          description: "", encoding: "TABLEDATA", rowCount: 3, columnCount: 2,
+          fields: [], params: [], infos: [], coosys: [],
+        },
+        {
+          index: 1, name: "Second", id: "", resource: "", resourceDescription: "",
+          description: "", encoding: "BINARY", rowCount: 5, columnCount: 4,
+          fields: [], params: [], infos: [], coosys: [],
+        },
+      ],
+    },
+  };
+}
+
 function createHookedSession(id: string, fileName: string): TabSession {
   const session = createTabSession(id, makePanes(), { onError: () => {} });
   session.info = fitsInfo(fileName);
+  renderTabResult(session, session.info);
+  return session;
+}
+
+function createVotableSession(id: string, fileName: string): TabSession {
+  const session = createTabSession(id, makePanes(), { onError: () => {} });
+  session.info = votableInfo(fileName);
   renderTabResult(session, session.info);
   return session;
 }
@@ -155,5 +198,43 @@ describe("tabSession FITS HDU preservation", () => {
     expect(viewB.calls).toContain("clear");
     disposeTabSession(a);
     expect(viewA.calls).toContain("clear");
+  });
+});
+
+describe("tabSession VOTable multi-table routing", () => {
+  it("routes info.votable to showVotable and labels badge/summary", () => {
+    const session = createVotableSession("tab-v1", "catalog.vot");
+    const view = mockViews[0];
+    expect(view.calls).toContain("showVotable");
+    expect(view.votable).toEqual(session.info?.votable);
+    expect(tabFormatLabel(session.info as FormatInfo)).toBe("VOTABLE");
+    expect(tabSummary(session.info as FormatInfo)).toBe("2.0 KB · 2 tables");
+    expect(session.selectedHdu).toBe(0);
+  });
+
+  it("tracks the active table in selectedHdu across tab switches", () => {
+    const a = createVotableSession("tab-v2", "first.vot");
+    const b = createVotableSession("tab-v3", "second.vot");
+    expect(mockViews).toHaveLength(2);
+    const [viewA, viewB] = mockViews;
+
+    showTabSession(a);
+    viewA.options.onSelect?.(1);
+    expect(a.selectedHdu).toBe(1);
+
+    showTabSession(b);
+    hideTabSession(a);
+    expect(b.selectedHdu).toBe(0);
+    expect(viewB.calls).toContain("showVotable");
+
+    hideTabSession(b);
+    showTabSession(a);
+    expect(a.selectedHdu).toBe(1);
+    expect(viewA.calls.filter((call) => call === "showVotable")).toHaveLength(1);
+
+    disposeTabSession(a);
+    expect(viewA.calls).toContain("clear");
+    disposeTabSession(b);
+    expect(viewB.calls).toContain("clear");
   });
 });
