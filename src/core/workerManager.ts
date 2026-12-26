@@ -118,11 +118,12 @@ export class WorkerManager {
           return;
         }
 
-        this.#pendingReject = null;
         if (data.ok && data.result) {
           // The worker stays alive so preview requests can reuse it.
+          this.#pendingReject = null;
           resolve(data.result);
         } else {
+          // Leave #pendingReject in place so #stopWorker rejects the load.
           this.#stopWorker(
             new Error(data.error ?? "worker failed without a message"),
           );

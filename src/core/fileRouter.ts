@@ -10,6 +10,7 @@ export type RouteFormat =
   | "HDF5"
   | "NETCDF3"
   | "GEOTIFF"
+  | "PARQUET"
   | "ECSV"
   | "VOTABLE"
   | "CSV"
@@ -24,7 +25,7 @@ export interface RouteResult {
 }
 
 /** Description of the binary checks, reused in UNKNOWN reasons. */
-const BINARY_CHECKS = "FITS/HDF5/NETCDF3/GEOTIFF/GZIP magic bytes";
+const BINARY_CHECKS = "FITS/HDF5/NETCDF3/GEOTIFF/PARQUET/GZIP magic bytes";
 
 const HDF5_MAGIC = [0x89, 0x48, 0x44, 0x46]; // \x89HDF
 const GZIP_MAGIC = [0x1f, 0x8b];
@@ -65,6 +66,10 @@ function hasCsvExtension(fileName: string): boolean {
   return /\.(csv|tsv|tab|txt)$/i.test(fileName);
 }
 
+function hasParquetExtension(fileName: string): boolean {
+  return /\.(parquet|pq)$/i.test(fileName);
+}
+
 function decodeHead(head: Uint8Array): string {
   try {
     return new TextDecoder("utf-8", { fatal: false }).decode(head);
@@ -75,10 +80,15 @@ function decodeHead(head: Uint8Array): string {
 
 /**
  * Sniff the format from the first up-to-4096 bytes of a file plus its name.
- * Binary magic bytes are checked first, then text formats; the extension is
- * a tiebreaker for ECSV/CSV. Never throws.
+ * `tail` (when supplied) is the last 4 bytes, used to confirm Parquet's PAR1
+ * footer. Binary magic bytes are checked first, then text formats; the
+ * extension is a tiebreaker for ECSV/CSV and Parquet. Never throws.
  */
-export function sniffFormat(head: Uint8Array, fileName: string): RouteResult {
+export function sniffFormat(
+  head: Uint8Array,
+  fileName: string,
+  tail?: Uint8Array,
+): RouteResult {
   try {
     if (head.length === 0) {
       return { format: "UNKNOWN", reason: "empty head: no bytes to inspect" };
@@ -116,6 +126,31 @@ export function sniffFormat(head: Uint8Array, fileName: string): RouteResult {
         reason:
           `gzip magic \\x1f\\x8b found but name "${fileName}" does not end in ` +
           ".fits.gz/.fit.gz/.fts.gz/.fz.gz; only gzip-compressed FITS is supported",
+      };
+    }
+    if (startsWithAscii(head, "PAR1")) {
+      if (tail !== undefined && !startsWithAscii(tail, "PAR1")) {
+        return {
+          format: "PARQUET",
+          reason:
+            'head starts with ASCII "PAR1" (Parquet) but trailing 4 bytes are not "PAR1": ' +
+            "truncated or corrupt Parquet footer",
+        };
+      }
+      return {
+        format: "PARQUET",
+        reason:
+          tail !== undefined
+            ? 'head starts with ASCII "PAR1" and trailing 4 bytes end with "PAR1" (Parquet)'
+            : 'head starts with ASCII "PAR1" (Parquet header magic)',
+      };
+    }
+    if (hasParquetExtension(fileName)) {
+      return {
+        format: "PARQUET",
+        reason:
+          `file name "${fileName}" ends in .parquet/.pq but its bytes do not start with ` +
+          '"PAR1"; the Parquet parser will report a missing header or truncated file',
       };
     }
 
@@ -175,7 +210,14 @@ export function sniffFormat(head: Uint8Array, fileName: string): RouteResult {
 export async function routeFile(file: File): Promise<RouteResult> {
   try {
     const head = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
-    return sniffFormat(head, file.name);
+    let tail: Uint8Array | undefined;
+    if (
+      startsWithAscii(head, "PAR1") &&
+      file.size >= 12
+    ) {
+      tail = new Uint8Array(await file.slice(file.size - 4, file.size).arrayBuffer());
+    }
+    return sniffFormat(head, file.name, tail);
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     return { format: "UNKNOWN", reason: `could not read file: ${detail}` };

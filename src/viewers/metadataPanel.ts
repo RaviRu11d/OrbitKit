@@ -1,6 +1,7 @@
 import type { FormatInfo } from "../core/workerManager";
 import type { CsvMetadata } from "../parsers/csvParser";
 import type { EcsvSummary } from "../parsers/ecsvParser";
+import type { ParquetSummary } from "../parsers/parquetParser";
 import type { HduSummary } from "../parsers/fitsParser";
 import { explainFitsKeyword } from "../utils/fitsGlossary";
 
@@ -64,6 +65,63 @@ function isEcsvSummary(metadata: CsvMetadata): metadata is CsvMetadata & EcsvSum
   return "ecsvVersion" in metadata;
 }
 
+function isParquetSummary(metadata: CsvMetadata): metadata is ParquetSummary {
+  return "parquetVersion" in metadata;
+}
+
+function renderParquetSummary(
+  container: HTMLElement,
+  info: FormatInfo,
+  metadata: ParquetSummary,
+): void {
+  container.textContent = "";
+  addMetaRow(container, "File name", info.fileName);
+  addMetaRow(container, "Size", formatSize(info.fileSize));
+  addMetaRow(container, "Format", `Parquet ${metadata.parquetVersion}`);
+  addMetaRow(container, "Rows", metadata.rowCount.toLocaleString());
+  addMetaRow(container, "Columns", String(metadata.columnCount));
+  addMetaRow(container, "Row Groups", String(metadata.rowGroupCount));
+  if (metadata.codecs.length > 0) addMetaRow(container, "Compression", metadata.codecs.join(", "));
+  if (metadata.createdBy !== "") addMetaRow(container, "Created By", metadata.createdBy);
+  addMetaRow(container, "Reason", info.reason);
+
+  const extras = el("div", "ecsv-extras");
+  if (metadata.keyValueMeta.length > 0) {
+    const details = el("details", "ecsv-details");
+    details.appendChild(
+      el("summary", "ecsv-details-title", `Key-Value Metadata (${metadata.keyValueMeta.length})`),
+    );
+    const body = el("div", "ecsv-meta-list");
+    for (const entry of metadata.keyValueMeta) addMetaRow(body, entry.key, entry.value);
+    details.appendChild(body);
+    extras.appendChild(details);
+  }
+  if (metadata.columnSpecs.length > 0) {
+    const details = el("details", "ecsv-details");
+    details.appendChild(
+      el("summary", "ecsv-details-title", `Column Schema (${metadata.columnSpecs.length})`),
+    );
+    const list = el("ul", "ecsv-schema-list");
+    for (const column of metadata.columnSpecs) {
+      const item = el("li", "ecsv-column");
+      const head = el("div", "ecsv-column-head");
+      head.append(
+        el("span", "ecsv-column-name", column.name),
+        el("span", "ecsv-column-type", column.type),
+      );
+      item.appendChild(head);
+      item.appendChild(el("div", "ecsv-column-unit", column.nullable ? "Nullable" : "Required"));
+      if (column.compression !== "") {
+        item.appendChild(el("div", "ecsv-column-desc", `Compression: ${column.compression}`));
+      }
+      list.appendChild(item);
+    }
+    details.appendChild(list);
+    extras.appendChild(details);
+  }
+  if (extras.childElementCount > 0) container.appendChild(extras);
+}
+
 function renderEcsvSummary(
   container: HTMLElement,
   info: FormatInfo,
@@ -122,6 +180,10 @@ export function renderCsvSummary(
 ): void {
   if (isEcsvSummary(metadata)) {
     renderEcsvSummary(container, info, metadata);
+    return;
+  }
+  if (isParquetSummary(metadata)) {
+    renderParquetSummary(container, info, metadata);
     return;
   }
   container.textContent = "";

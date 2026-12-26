@@ -271,7 +271,7 @@ export function createHduView(options: HduViewOptions): HduView {
 
   function showCsv(info: FormatInfo, metadata: CsvMetadata): void {
     clear();
-    const format =
+    const format = info.format === "PARQUET" ? "PARQUET" :
       info.format === "ECSV" ? "ECSV" : metadata.delimiter === "\t" ? "TSV" : "CSV";
     const row = document.createElement("button");
     row.type = "button";

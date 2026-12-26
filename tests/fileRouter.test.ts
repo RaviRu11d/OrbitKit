@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sniffFormat } from "../src/core/fileRouter";
+import { routeFile, sniffFormat } from "../src/core/fileRouter";
 
 const enc = new TextEncoder();
 
@@ -196,5 +196,53 @@ describe("sniffFormat", () => {
       '<?xml version="1.0" encoding="UTF-8"?>\n<catalog><star id="1"/></catalog>',
     );
     expect(sniffFormat(xml, "catalog.xml").format).toBe("UNKNOWN");
+  });
+});
+
+describe("Parquet routing", () => {
+  it("detects PAR1 magic ahead of misleading extensions and confirms the footer", () => {
+    const head = bytes(ascii("PAR1"), new Uint8Array(8), ascii("PAR1"));
+    const withTail = sniffFormat(head, "table.csv", ascii("PAR1"));
+    expect(withTail.format).toBe("PARQUET");
+    expect(withTail.reason).toContain('trailing 4 bytes end with "PAR1"');
+    expect(sniffFormat(head, "table.csv").format).toBe("PARQUET");
+    expect(sniffFormat(head, "table.csv").reason).toContain("header magic");
+  });
+
+  it("flags a PAR1 head with a non-PAR1 footer as truncated", () => {
+    const head = bytes(ascii("PAR1"), new Uint8Array(8), [0x00, 0x01, 0x02, 0x03]);
+    const r = sniffFormat(head, "broken.parquet", [0x00, 0x01, 0x02, 0x03]);
+    expect(r.format).toBe("PARQUET");
+    expect(r.reason).toContain("truncated or corrupt Parquet footer");
+  });
+
+  it("falls back to PARQUET for .parquet/.pq names without PAR1 bytes", () => {
+    for (const name of ["data.parquet", "DATA.PQ"]) {
+      const r = sniffFormat(ascii("not really parquet"), name);
+      expect(r.format).toBe("PARQUET");
+      expect(r.reason).toContain('do not start with "PAR1"');
+    }
+  });
+
+  it("keeps earlier binary magic ahead of a .parquet extension", () => {
+    expect(sniffFormat(ascii("SIMPLE  =                    T"), "x.parquet").format).toBe("FITS");
+    expect(sniffFormat(bytes([0x89, 0x48, 0x44, 0x46], [0]), "x.parquet").format).toBe("HDF5");
+    expect(sniffFormat(bytes([0x1f, 0x8b, 0x08, 0x00]), "x.parquet").format).toBe("UNKNOWN");
+  });
+
+  it("routeFile reads only the trailing 4 bytes for PAR1 files", async () => {
+    const good = new File([bytes(ascii("PAR1"), new Uint8Array(8), ascii("PAR1"))], "x.pq");
+    const goodRoute = await routeFile(good);
+    expect(goodRoute.format).toBe("PARQUET");
+    expect(goodRoute.reason).toContain('trailing 4 bytes end with "PAR1"');
+    const truncated = new File(
+      [bytes(ascii("PAR1"), new Uint8Array(8), [1, 2, 3, 4])],
+      "x.parquet",
+    );
+    const truncatedRoute = await routeFile(truncated);
+    expect(truncatedRoute.format).toBe("PARQUET");
+    expect(truncatedRoute.reason).toContain("truncated or corrupt Parquet footer");
+    const csv = await routeFile(new File([ascii("a,b\n1,2\n")], "table.csv"));
+    expect(csv.format).toBe("CSV");
   });
 });

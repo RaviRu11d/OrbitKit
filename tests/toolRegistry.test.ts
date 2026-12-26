@@ -52,6 +52,7 @@ describe("format-to-tool mapping", () => {
       ["ECSV", "tables"],
       ["CSV", "tables"],
       ["TSV", "tables"],
+      ["PARQUET", "tables"],
       ["UNKNOWN", null],
       ["HDF5", null],
       ["NETCDF3", null],
@@ -90,9 +91,9 @@ describe("tool registry", () => {
     expect(getToolById("fits").title).toBe("FITS Inspector");
     expect(getToolById("tables").title).toBe("CSV / ECSV Explorer");
     expect(getToolById("fits").formats).toEqual(["FITS"]);
-    expect(getToolById("tables").formats).toEqual(["ECSV", "CSV", "TSV"]);
+    expect(getToolById("tables").formats).toEqual(["ECSV", "CSV", "TSV", "PARQUET"]);
     expect(getToolById("fits").accept).toBe(".fits,.fit,.fts,.fz,.gz");
-    expect(getToolById("tables").accept).toBe(".ecsv,.csv,.tsv,.tab,.txt");
+    expect(getToolById("tables").accept).toBe(".ecsv,.csv,.tsv,.tab,.txt,.parquet,.pq");
     expect(() => getToolById("nope" as ToolId)).toThrow(/Unknown tool/);
   });
 
@@ -131,7 +132,7 @@ describe("tool registry", () => {
 
   it("derives the universal accept filter from all live tools", () => {
     expect(ALL_ACCEPTED_EXTENSIONS).toBe(
-      ".fits,.fit,.fts,.fz,.gz,.ecsv,.csv,.tsv,.tab,.txt",
+      ".fits,.fit,.fts,.fz,.gz,.ecsv,.csv,.tsv,.tab,.txt,.parquet,.pq",
     );
     const parts = ALL_ACCEPTED_EXTENSIONS.split(",");
     expect(new Set(parts).size).toBe(parts.length);

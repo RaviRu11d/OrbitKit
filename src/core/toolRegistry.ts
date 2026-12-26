@@ -66,8 +66,8 @@ export const TOOLS: readonly ToolSpec[] = [
     route: "#/tables",
     title: "CSV / ECSV Explorer",
     tagline: "Explore ECSV, CSV, and TSV tables with schema, units, paging, and plots.",
-    formats: ["ECSV", "CSV", "TSV"],
-    accept: ".ecsv,.csv,.tsv,.tab,.txt",
+    formats: ["ECSV", "CSV", "TSV", "PARQUET"],
+    accept: ".ecsv,.csv,.tsv,.tab,.txt,.parquet,.pq",
     badges: ["ECSV 1.0", "CSV / TSV", "Units & Schema", "2D Plots"],
     samples: [
       {

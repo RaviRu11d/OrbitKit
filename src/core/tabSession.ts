@@ -223,6 +223,7 @@ export function formatFileSize(bytes: number): string {
 }
 
 export function tabFormatLabel(info: FormatInfo): string {
+  if (info.format === "PARQUET") return "PARQUET";
   if (info.format === "ECSV") return "ECSV";
   if (info.csv) return info.csv.delimiter === "\t" ? "TSV" : "CSV";
   return info.format;

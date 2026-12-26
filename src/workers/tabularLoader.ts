@@ -1,5 +1,5 @@
 /**
- * Shared CSV/ECSV tabular cache adapter: both formats expose the same
+ * Shared tabular cache adapter: CSV, ECSV, and Parquet expose the same
  * schema/page/column interface to the parse worker.
  */
 import type { TablePage, TableSchema } from "../core/tableTypes";
@@ -15,16 +15,27 @@ import {
   readEcsvRows,
   type EcsvSummary,
 } from "../parsers/ecsvParser";
+import {
+  parseParquetBlob,
+  readParquetNumericColumn,
+  readParquetRows,
+  type ParquetSummary,
+} from "../parsers/parquetParser";
+
+export type TabularMetadata = CsvMetadata | EcsvSummary | ParquetSummary;
 
 export interface ActiveTable {
   readonly schema: TableSchema;
-  getRows(startRow: number, count: number): TablePage;
-  getNumericColumn(colIndex: number): Float64Array;
+  getRows(startRow: number, count: number): TablePage | Promise<TablePage>;
+  getNumericColumn(colIndex: number): Float64Array | Promise<Float64Array>;
 }
 
-export async function loadCsvTable(
-  file: File,
-): Promise<{ table: ActiveTable; metadata: CsvMetadata }> {
+export interface LoadedTable {
+  table: ActiveTable;
+  metadata: TabularMetadata;
+}
+
+export async function loadCsvTable(file: File): Promise<LoadedTable> {
   const parsed = await parseCsvBlob(file, file.name);
   return {
     metadata: parsed.metadata,
@@ -36,9 +47,7 @@ export async function loadCsvTable(
   };
 }
 
-export async function loadEcsvTable(
-  file: File,
-): Promise<{ table: ActiveTable; metadata: EcsvSummary }> {
+export async function loadEcsvTable(file: File): Promise<LoadedTable> {
   const parsed = await parseEcsvBlob(file);
   return {
     metadata: parsed.metadata,
@@ -49,3 +58,28 @@ export async function loadEcsvTable(
     },
   };
 }
+
+export async function loadParquetTable(file: File): Promise<LoadedTable> {
+  const parsed = await parseParquetBlob(file);
+  return {
+    metadata: parsed.metadata,
+    table: {
+      schema: parsed.schema,
+      getRows: (start, count) => readParquetRows(parsed, start, count),
+      getNumericColumn: (col) => readParquetNumericColumn(parsed, col),
+    },
+  };
+}
+
+/** Dispatch a routed tabular format; returns null for non-table formats. */
+export async function loadTabularTable(
+  format: string,
+  file: File,
+): Promise<LoadedTable | null> {
+  if (format === "CSV") return loadCsvTable(file);
+  if (format === "ECSV") return loadEcsvTable(file);
+  if (format === "PARQUET") return loadParquetTable(file);
+  return null;
+}
+
+export type { CsvMetadata, EcsvSummary, ParquetSummary };

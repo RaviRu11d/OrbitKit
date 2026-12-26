@@ -23,7 +23,7 @@ import {
   toPublicTableSchema,
   type FitsTableSchema,
 } from "../parsers/fitsTable";
-import { loadCsvTable, loadEcsvTable, type ActiveTable } from "./tabularLoader";
+import { loadTabularTable, type ActiveTable } from "./tabularLoader";
 
 export interface LoadRequest {
   id: number;
@@ -145,13 +145,8 @@ async function handleLoad(id: number, file: File): Promise<void> {
         result.fitsError = err instanceof Error ? err.message : String(err);
       }
     }
-    if (format === "CSV") {
-      const loaded = await loadCsvTable(file);
-      lastTable = loaded.table;
-      result.csv = loaded.metadata;
-    }
-    if (format === "ECSV") {
-      const loaded = await loadEcsvTable(file);
+    const loaded = await loadTabularTable(format, file);
+    if (loaded !== null) {
       lastTable = loaded.table;
       result.csv = loaded.metadata;
     }
@@ -260,7 +255,7 @@ async function handleTablePage(
     const table = activeTableForHdu(hduIndex);
     let tablePage: TablePage;
     if (table) {
-      tablePage = table.getRows(startRow, count);
+      tablePage = await table.getRows(startRow, count);
     } else {
       const { file, hdu, schema } = getOrParseTableSchema(hduIndex);
       tablePage = await readFitsTableRows(file, hdu, schema, startRow, count);
@@ -280,7 +275,7 @@ async function handleTableColumn(
     const table = activeTableForHdu(hduIndex);
     let tableColumn: Float64Array;
     if (table) {
-      tableColumn = table.getNumericColumn(colIndex);
+      tableColumn = await table.getNumericColumn(colIndex);
     } else {
       const { file, hdu, schema } = getOrParseTableSchema(hduIndex);
       tableColumn = await readFitsNumericColumn(file, hdu, schema, colIndex);
