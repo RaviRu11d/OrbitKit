@@ -162,7 +162,7 @@ describe("sniffFormat", () => {
     expect(sniffFormat(head, "notes.txt").format).toBe("CSV");
   });
 
-  it("detects VOTABLE anywhere in head, case-insensitive", () => {
+  it("detects a <VOTABLE> root, case-insensitive, after an XML preamble", () => {
     const withDecl = ascii(
       '<?xml version="1.0"?>\n<!-- note -->\n<VOTABLE version="1.1"></VOTABLE>',
     );
@@ -170,6 +170,45 @@ describe("sniffFormat", () => {
 
     const lowercase = ascii("<votable>...</votable>");
     expect(sniffFormat(lowercase, "q.xml").format).toBe("VOTABLE");
+  });
+
+  it("detects VOTABLE behind a UTF-8 BOM and leading whitespace", () => {
+    const bom = bytes([0xef, 0xbb, 0xbf], ascii('\n  <VOTABLE version="1.1"/>'));
+    expect(sniffFormat(bom, "q.xml").format).toBe("VOTABLE");
+  });
+
+  it("skips DOCTYPE declarations with and without an internal subset", () => {
+    const plain = ascii('<!DOCTYPE VOTABLE>\n<VOTABLE/>');
+    expect(sniffFormat(plain, "q.xml").format).toBe("VOTABLE");
+    const subset = ascii(
+      '<!DOCTYPE VOTABLE [<!ENTITY x "y">]>\n<VOTABLE/>',
+    );
+    expect(sniffFormat(subset, "q.xml").format).toBe("VOTABLE");
+  });
+
+  it("detects a namespace-prefixed root such as <v:VOTABLE>", () => {
+    const prefixed = ascii('<v:VOTABLE xmlns:v="ivo://votable"><v:RESOURCE/></v:VOTABLE>');
+    expect(sniffFormat(prefixed, "q.xml").format).toBe("VOTABLE");
+  });
+
+  it("rejects documents that only mention VOTABLE in a comment or PI", () => {
+    const commentOnly = ascii("<!-- VOTABLE -->\n<catalog><star/></catalog>");
+    expect(sniffFormat(commentOnly, "q.xml").format).toBe("UNKNOWN");
+    const piOnly = ascii("<?xml-stylesheet href='votable.xsl'?>\n<catalog/>");
+    expect(sniffFormat(piOnly, "q.xml").format).toBe("UNKNOWN");
+  });
+
+  it("rejects a VOTABLE mention in a nested tag", () => {
+    const nested = ascii('<catalog><VOTABLE/></catalog>');
+    expect(sniffFormat(nested, "q.xml").format).toBe("UNKNOWN");
+  });
+
+  it("falls back to the .vot/.votable extension when the head is not VOTable", () => {
+    for (const name of ["table.vot", "table.VOTABLE"]) {
+      const r = sniffFormat(ascii("not xml at all"), name);
+      expect(r.format).toBe("VOTABLE");
+      expect(r.reason).toContain("does not start with a <VOTABLE> root");
+    }
   });
 
   it("detects CSV/TSV/TAB/TXT by extension when head is text", () => {

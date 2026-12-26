@@ -23,7 +23,8 @@ import {
   toPublicTableSchema,
   type FitsTableSchema,
 } from "../parsers/fitsTable";
-import { loadTabularTable, type ActiveTable } from "./tabularLoader";
+import type { VotableSummary } from "../parsers/votableParser";
+import { loadTabularTable, loadVotableTables, tableAt, type ActiveTable } from "./tabularLoader";
 
 export interface LoadRequest {
   id: number;
@@ -64,6 +65,7 @@ export interface WorkerResult {
   fits?: FitsSummary;
   fitsError?: string;
   csv?: CsvMetadata | EcsvSummary;
+  votable?: VotableSummary;
 }
 
 export interface WorkerResponse {
@@ -86,7 +88,7 @@ let lastHdus: HduInfo[] = [];
 
 // Parsed table schemas for the current file, keyed by HDU index.
 const tableSchemas = new Map<number, FitsTableSchema>();
-let lastTable: ActiveTable | null = null;
+let lastTables: ActiveTable[] = [];
 
 ctx.onmessage = async (event: MessageEvent<WorkerRequest>): Promise<void> => {
   const { id } = event.data;
@@ -121,7 +123,7 @@ async function handleLoad(id: number, file: File): Promise<void> {
   lastFile = null;
   lastHdus = [];
   tableSchemas.clear();
-  lastTable = null;
+  lastTables = [];
   try {
     const { format, reason, compression } = await routeFile(file);
     const result: WorkerResult = {
@@ -145,10 +147,16 @@ async function handleLoad(id: number, file: File): Promise<void> {
         result.fitsError = err instanceof Error ? err.message : String(err);
       }
     }
-    const loaded = await loadTabularTable(format, file);
-    if (loaded !== null) {
-      lastTable = loaded.table;
-      result.csv = loaded.metadata;
+    if (format === "VOTABLE") {
+      const votable = await loadVotableTables(file);
+      lastTables = votable.tables;
+      result.votable = votable.metadata;
+    } else {
+      const loaded = await loadTabularTable(format, file);
+      if (loaded !== null) {
+        lastTables = [loaded.table];
+        result.csv = loaded.metadata;
+      }
     }
     const response: WorkerResponse = { id, ok: true, result };
     ctx.postMessage(response);
@@ -226,11 +234,10 @@ function postFailure(id: number, err: unknown): void {
   ctx.postMessage(response);
 }
 
-/** Return the active CSV/ECSV table for HDU 0, or null when the file is FITS. */
+/** Return the active table at the HDU index (VOTABLE resource index), or null when the file is FITS. */
 function activeTableForHdu(hduIndex: number): ActiveTable | null {
-  if (lastTable === null) return null;
-  if (hduIndex !== 0) throw new Error(`HDU ${hduIndex} not found`);
-  return lastTable;
+  if (lastTables.length === 0) return null;
+  return tableAt(lastTables, hduIndex);
 }
 
 async function handleTableSchema(id: number, hduIndex: number): Promise<void> {

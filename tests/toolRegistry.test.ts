@@ -57,7 +57,7 @@ describe("format-to-tool mapping", () => {
       ["HDF5", null],
       ["NETCDF3", null],
       ["GEOTIFF", null],
-      ["VOTABLE", null],
+      ["VOTABLE", "tables"],
       ["GZIP", null],
     ];
     for (const [format, expected] of cases) {
@@ -91,9 +91,17 @@ describe("tool registry", () => {
     expect(getToolById("fits").title).toBe("FITS Inspector");
     expect(getToolById("tables").title).toBe("CSV / ECSV Explorer");
     expect(getToolById("fits").formats).toEqual(["FITS"]);
-    expect(getToolById("tables").formats).toEqual(["ECSV", "CSV", "TSV", "PARQUET"]);
+    expect(getToolById("tables").formats).toEqual([
+      "ECSV",
+      "CSV",
+      "TSV",
+      "PARQUET",
+      "VOTABLE",
+    ]);
     expect(getToolById("fits").accept).toBe(".fits,.fit,.fts,.fz,.gz");
-    expect(getToolById("tables").accept).toBe(".ecsv,.csv,.tsv,.tab,.txt,.parquet,.pq");
+    expect(getToolById("tables").accept).toBe(
+      ".ecsv,.csv,.tsv,.tab,.txt,.parquet,.pq,.vot,.votable,.xml",
+    );
     expect(() => getToolById("nope" as ToolId)).toThrow(/Unknown tool/);
   });
 
@@ -132,7 +140,7 @@ describe("tool registry", () => {
 
   it("derives the universal accept filter from all live tools", () => {
     expect(ALL_ACCEPTED_EXTENSIONS).toBe(
-      ".fits,.fit,.fts,.fz,.gz,.ecsv,.csv,.tsv,.tab,.txt,.parquet,.pq",
+      ".fits,.fit,.fts,.fz,.gz,.ecsv,.csv,.tsv,.tab,.txt,.parquet,.pq,.vot,.votable,.xml",
     );
     const parts = ALL_ACCEPTED_EXTENSIONS.split(",");
     expect(new Set(parts).size).toBe(parts.length);

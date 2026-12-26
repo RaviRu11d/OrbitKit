@@ -1,6 +1,6 @@
 /**
- * Shared tabular cache adapter: CSV, ECSV, and Parquet expose the same
- * schema/page/column interface to the parse worker.
+ * Shared tabular cache adapter: CSV, ECSV, Parquet, and VOTable expose the
+ * same schema/page/column interface to the parse worker.
  */
 import type { TablePage, TableSchema } from "../core/tableTypes";
 import {
@@ -21,6 +21,12 @@ import {
   readParquetRows,
   type ParquetSummary,
 } from "../parsers/parquetParser";
+import {
+  parseVotableBlob,
+  readVotableNumericColumn,
+  type ParsedVotableTable,
+  type VotableSummary,
+} from "../parsers/votableParser";
 
 export type TabularMetadata = CsvMetadata | EcsvSummary | ParquetSummary;
 
@@ -71,6 +77,36 @@ export async function loadParquetTable(file: File): Promise<LoadedTable> {
   };
 }
 
+export interface LoadedVotable {
+  metadata: VotableSummary;
+  tables: ActiveTable[];
+}
+
+/** Parse every TABLE in a VOTable document into paged ActiveTable handles. */
+export async function loadVotableTables(file: File): Promise<LoadedVotable> {
+  const parsed = await parseVotableBlob(file);
+  const asActive = (table: ParsedVotableTable): ActiveTable => ({
+    schema: table.schema,
+    getRows: (start, count) => table.getRows(start, count),
+    getNumericColumn: (col) => readVotableNumericColumn(table, col),
+  });
+  return { metadata: parsed.summary, tables: parsed.tables.map(asActive) };
+}
+
+/** Validate/fetch one table by index; throws a clear error when out of range. */
+export function tableAt(
+  tables: readonly ActiveTable[],
+  tableIndex: number,
+): ActiveTable {
+  const table = tables[tableIndex];
+  if (table === undefined) {
+    throw new Error(
+      `Table ${tableIndex} not found (file has ${tables.length} tables)`,
+    );
+  }
+  return table;
+}
+
 /** Dispatch a routed tabular format; returns null for non-table formats. */
 export async function loadTabularTable(
   format: string,
@@ -82,4 +118,4 @@ export async function loadTabularTable(
   return null;
 }
 
-export type { CsvMetadata, EcsvSummary, ParquetSummary };
+export type { CsvMetadata, EcsvSummary, ParquetSummary, ParsedVotableTable, VotableSummary };

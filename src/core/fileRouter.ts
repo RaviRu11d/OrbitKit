@@ -1,6 +1,7 @@
 /**
  * File router (Phase 0): identifies the data format of a dropped file from
- * magic bytes, text content, and -- for ECSV/CSV -- the file extension.
+ * magic bytes, text content, and -- for ECSV/CSV/VOTABLE -- the file
+ * extension.
  * Pure and total: sniffFormat never throws, and anything unrecognized
  * yields UNKNOWN with a reason explaining what was checked.
  */
@@ -75,6 +76,46 @@ function decodeHead(head: Uint8Array): string {
     return new TextDecoder("utf-8", { fatal: false }).decode(head);
   } catch {
     return "";
+  }
+}
+
+/**
+ * Strict VOTable root detection: skip the XML preamble (whitespace,
+ * processing instructions, comments, and DOCTYPE declarations including
+ * internal subsets) and require the first element to be <VOTABLE> or a
+ * prefixed <prefix:VOTABLE>, case-insensitive. Documents that only mention
+ * "VOTABLE" in a comment, a PI, or a nested tag never match.
+ */
+function isVotableRoot(text: string): boolean {
+  let i = 0;
+  for (;;) {
+    while (i < text.length && /\s/.test(text[i])) i++;
+    if (i >= text.length) return false;
+    if (text.startsWith("<!--", i)) {
+      const end = text.indexOf("-->", i + 4);
+      if (end < 0) return false;
+      i = end + 3;
+    } else if (text.startsWith("<?", i)) {
+      const end = text.indexOf("?>", i + 2);
+      if (end < 0) return false;
+      i = end + 2;
+    } else if (text.startsWith("<!", i)) {
+      // Markup declaration: DOCTYPE with an optional internal subset [...].
+      const bracket = text.indexOf("[", i);
+      const close = text.indexOf(">", i);
+      if (bracket >= 0 && (close < 0 || bracket < close)) {
+        const subsetEnd = text.indexOf("]", bracket);
+        if (subsetEnd < 0) return false;
+        const afterSubset = text.indexOf(">", subsetEnd);
+        if (afterSubset < 0) return false;
+        i = afterSubset + 1;
+      } else {
+        if (close < 0) return false;
+        i = close + 1;
+      }
+    } else {
+      return /^<([A-Za-z_][\w.-]*:)?votable(?=[\s/>]|$)/i.test(text.slice(i, i + 64));
+    }
   }
 }
 
@@ -172,8 +213,19 @@ export function sniffFormat(
         reason: `first line declares ECSV ${ecsv[1]} ("# %ECSV <version>")`,
       };
     }
-    if (text.toUpperCase().includes("<VOTABLE")) {
-      return { format: "VOTABLE", reason: 'head contains "<VOTABLE" (case-insensitive)' };
+    if (isVotableRoot(cleanText)) {
+      return {
+        format: "VOTABLE",
+        reason: "head starts with a <VOTABLE> root element (case-insensitive)",
+      };
+    }
+    if (/\.(vot|votable)$/i.test(fileName)) {
+      return {
+        format: "VOTABLE",
+        reason:
+          `file name "${fileName}" ends in .vot/.votable but its head does not start with a ` +
+          "<VOTABLE> root; the VOTable parser will report the missing root",
+      };
     }
     if (/\.ecsv$/i.test(fileName)) {
       return {
@@ -192,8 +244,9 @@ export function sniffFormat(
     return {
       format: "UNKNOWN",
       reason:
-        "text head without ECSV/VOTABLE markers and no " +
-        `${BINARY_CHECKS} matched; file name "${fileName}" does not end in .csv/.tsv/.tab/.txt`,
+        "text head without ECSV/VOTABLE root markers and no " +
+        `${BINARY_CHECKS} matched; file name "${fileName}" does not end in ` +
+        ".csv/.tsv/.tab/.txt/.vot/.votable",
     };
   } catch (err) {
     // Defensive: sniffing must stay total even in unexpected situations.
