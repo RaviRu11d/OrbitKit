@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3">
+ <RESOURCE type="results">
+  <INFO name="QUERY_STATUS" value="OK"/>
+  <TABLE name="binary2_variable_array">
+   <DESCRIPTION>BINARY2 table with masked scalar, variable-length string and array cells</DESCRIPTION>
+   <FIELD name="id" datatype="int"/>
+   <FIELD name="flux" datatype="double"/>
+   <FIELD name="name" datatype="char" arraysize="*"/>
+   <FIELD name="counts" datatype="short" arraysize="*"/>
+   <FIELD name="tags" datatype="char" arraysize="4"/>
+   <FIELD name="weights" datatype="float" arraysize="3"/>
+   <FIELD name="flag" datatype="boolean"/>
+   <FIELD name="code" datatype="unsignedByte"/>
+   <FIELD name="delta" datatype="long"/>
+   <FIELD name="label" datatype="unicodeChar" arraysize="5"/>
+   <DATA>
+    <BINARY2>
+     <STREAM encoding="base64">
+UEAAAAABQAQAAAAAAAAAAAAFYWxwaGEAAAADAAQABQAGYWIAAD+AAABAAAAAQEAAAFTIACAAAAAA
+AAEAYwBhAGYA6QAAIAAAAAACQAwAAAAAAAAAAAAEYmV0YQAAAABjZAAAQIAAAECgAABAwAAARgCA
+AAAAAAAAAABzAHQAYQByTi0AAAAAAANAEgAAAAAAAAAAAAVnYW1tYQAAAAEAB2VmAABA4AAAQQAA
+AEEQAABUB3//////////AG8AawAAAAAAAA==
+     </STREAM>
+    </BINARY2>
+   </DATA>
+  </TABLE>
+ </RESOURCE>
+</VOTABLE>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3">
+ <RESOURCE><TABLE name="gz_table">
+  <FIELD name="x" datatype="int"/>
+  <DATA><BINARY><STREAM encoding="gzip">H4sIAAAAAAAA</STREAM></BINARY></DATA>
+ </TABLE></RESOURCE>
+</VOTABLE>

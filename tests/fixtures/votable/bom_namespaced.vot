@@ -1,0 +1,15 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<vot:VOTABLE xmlns:vot="http://www.ivoa.net/xml/VOTable/v1.3" version="1.3">
+ <vot:RESOURCE name="Prefixed">
+  <vot:TABLE name="ns_table">
+   <vot:FIELD name="x" datatype="int"/>
+   <vot:FIELD name="y" datatype="char" arraysize="6"/>
+   <vot:DATA>
+    <vot:TABLEDATA>
+     <vot:TR><vot:TD>7</vot:TD><vot:TD>hello</vot:TD></vot:TR>
+     <vot:TR><vot:TD>8</vot:TD><vot:TD><![CDATA[a b]]></vot:TD></vot:TR>
+    </vot:TABLEDATA>
+   </vot:DATA>
+  </vot:TABLE>
+ </vot:RESOURCE>
+</vot:VOTABLE>

@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3">
+ <RESOURCE type="results" name="Survey" ID="ResSurvey">
+  <DESCRIPTION>Outer survey resource.</DESCRIPTION>
+  <INFO name="QUERY_STATUS" value="OK"/>
+  <INFO name="CAPTION" value="Survey caption">Caption text fallback</INFO>
+  <PARAM name="release" datatype="char" arraysize="4" value="DR2" ucd="meta.version">
+   <DESCRIPTION>Data release identifier.</DESCRIPTION>
+  </PARAM>
+  <COOSYS ID="ICRS" system="ICRS" equinox="J2000"/>
+  <RESOURCE name="Nested" ID="ResNested">
+   <DESCRIPTION>Nested resource with the main star table.</DESCRIPTION>
+   <PARAM name="depth" datatype="int" value="2" unit="1"/>
+   <TABLE name="stars" ID="Tstars">
+    <DESCRIPTION>Star catalog with rich field metadata.</DESCRIPTION>
+    <FIELD name="id" ID="Fid" datatype="int" ucd="meta.id;meta.main" utype="Char.SpatialAxis.Coverage.Location.Coord.Position2D.Value2.C1">
+     <DESCRIPTION>Catalog identifier.</DESCRIPTION>
+    </FIELD>
+    <FIELD name="name" datatype="char" arraysize="12" ucd="meta.id">
+     <DESCRIPTION>Star name.</DESCRIPTION>
+    </FIELD>
+    <FIELD name="flux" datatype="double" unit="Jy" ucd="phot.flux.density" utype="Obs.Measurement.Photometry">
+     <DESCRIPTION>Flux density.</DESCRIPTION>
+    </FIELD>
+    <FIELD name="flag" datatype="boolean" ucd="meta.code.qual">
+     <DESCRIPTION>Primary boolean flag.</DESCRIPTION>
+    </FIELD>
+    <FIELD name="flag2" datatype="boolean" unit=""/>
+    <FIELD name="vec" datatype="float" arraysize="3"/>
+    <FIELD name="safeLong" datatype="long" unit="s"/>
+    <FIELD name="mixedLong" datatype="long"/>
+    <FIELD name="maybe" datatype="int">
+     <VALUES null="-999"/>
+    </FIELD>
+    <FIELD name="label" datatype="unicodeChar" arraysize="8"/>
+    <DATA>
+     <TABLEDATA>
+      <TR>
+       <TD>1</TD>
+       <TD>Vega</TD>
+       <TD>12.5</TD>
+       <TD>T</TD>
+       <TD>1</TD>
+       <TD>1 2 3</TD>
+       <TD>10</TD>
+       <TD>1</TD>
+       <TD>-999</TD>
+       <TD>bright</TD>
+      </TR>
+      <TR>
+       <TD>2</TD>
+       <TD>Sirius</TD>
+       <TD>nan</TD>
+       <TD>false</TD>
+       <TD>0</TD>
+       <TD>4,5,6</TD>
+       <TD>20</TD>
+       <TD>9007199254740993</TD>
+       <TD>42</TD>
+       <TD>café</TD>
+      </TR>
+      <TR>
+       <TD>3</TD>
+       <TD>Altair</TD>
+       <TD>inf</TD>
+       <TD>?</TD>
+       <TD></TD>
+       <TD></TD>
+       <TD>30</TD>
+       <TD>-2</TD>
+       <TD></TD>
+       <TD>ok</TD>
+      </TR>
+     </TABLEDATA>
+    </DATA>
+   </TABLE>
+  </RESOURCE>
+  <TABLE name="second" ID="Tsecond">
+   <DESCRIPTION>Second table directly in the outer resource.</DESCRIPTION>
+   <FIELD name="code" datatype="short" unit="m"/>
+   <FIELD name="zeta" datatype="floatComplex" arraysize="2"/>
+   <FIELD name="bits" datatype="bit" arraysize="8"/>
+   <DATA>
+    <TABLEDATA>
+     <TR>
+      <TD>-7</TD>
+      <TD>1.5 -2.5 3 4</TD>
+      <TD>1010 0101</TD>
+     </TR>
+     <TR>
+      <TD>8</TD>
+      <TD></TD>
+      <TD>0</TD>
+     </TR>
+    </TABLEDATA>
+   </DATA>
+  </TABLE>
+ </RESOURCE>
+</VOTABLE>

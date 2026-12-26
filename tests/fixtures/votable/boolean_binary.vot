@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3">
+ <RESOURCE name="BooleanRules">
+  <TABLE name="binary_bool">
+   <FIELD name="flag" datatype="boolean"/>
+   <FIELD name="tag" datatype="char" arraysize="2"/>
+   <DATA>
+    <BINARY>
+     <STREAM encoding="base64">
+VGEAZmIAMWMAMGQAAGUAP2YAIGcAdGgARmkA
+     </STREAM>
+    </BINARY>
+   </DATA>
+  </TABLE>
+  <TABLE name="binary2_bool">
+   <FIELD name="flag" datatype="boolean"/>
+   <FIELD name="code" datatype="int"/>
+   <DATA>
+    <BINARY2>
+     <STREAM encoding="base64">
+gFQAAAAHAEb////+
+     </STREAM>
+    </BINARY2>
+   </DATA>
+  </TABLE>
+ </RESOURCE>
+</VOTABLE>

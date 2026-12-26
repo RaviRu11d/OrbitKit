@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3">
+ <RESOURCE name="Empty">
+  <TABLE name="no_rows">
+   <FIELD name="x" datatype="int" unit="m"/>
+   <FIELD name="y" datatype="double" unit="Jy"/>
+   <DATA>
+    <TABLEDATA>
+    </TABLEDATA>
+   </DATA>
+  </TABLE>
+ </RESOURCE>
+</VOTABLE>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Produced with astropy.io.votable version 8.0.3
+     http://www.astropy.org/ -->
+<VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://www.ivoa.net/xml/VOTable/VOTable-1.4.xsd">
+ <RESOURCE type="results">
+  <TABLE>
+   <FIELD ID="id" datatype="int" name="id"/>
+   <FIELD ID="ra" datatype="double" name="ra"/>
+   <FIELD ID="dec" datatype="double" name="dec"/>
+   <FIELD ID="name" arraysize="*" datatype="unicodeChar" name="name"/>
+   <FIELD ID="tags" arraysize="4" datatype="unicodeChar" name="tags"/>
+   <FIELD ID="values" arraysize="3" datatype="float" name="values"/>
+   <FIELD ID="code" datatype="unsignedByte" name="code"/>
+   <FIELD ID="small" datatype="short" name="small"/>
+   <FIELD ID="count" datatype="long" name="count"/>
+   <FIELD ID="mag" datatype="float" name="mag"/>
+   <FIELD ID="label" arraysize="*" datatype="unicodeChar" name="label"/>
+   <DATA>
+    <BINARY2>
+     <STREAM encoding="base64">
+IAAAAAABQCUAAAAAAADANEAAAAAAAAAAAAUAYQBsAHAAaABhAGEAYQAAAAA/gAAAQCAAAMBQAADI//0AIAAAAAAAAT4AAAAAAAAEAGMAYQBmAOkQAAAAAAJAJ4AAAAAAAD/gAAAAAAAAAAAADgBiAGUAdABhAC0AbABvAG4AZwAtAG4AYQBtAGUAYgBiAAAAAECQAABAsAAAQNAAAAAAB3//////////v8AAAAAAAAUAcwB0AGEAck4tAEAAAAADQCgAAAAAAABAQIAAAAAAAAAAAAUAZwBhAG0AbQBhAGMAYwAAAABA8AAAQQgAAEEYAAAHASyAAAAAAAAAAEAAAAAAAAACAG8Aaw==     </STREAM>
+    </BINARY2>
+   </DATA>
+  </TABLE>
+ </RESOURCE>
+</VOTABLE>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Produced with astropy.io.votable version 8.0.3
+     http://www.astropy.org/ -->
+<VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://www.ivoa.net/xml/VOTable/VOTable-1.4.xsd">
+ <RESOURCE type="results">
+  <TABLE>
+   <FIELD ID="id" datatype="int" name="id"/>
+   <FIELD ID="flux" datatype="double" name="flux"/>
+   <FIELD ID="name" arraysize="4" datatype="unicodeChar" name="name"/>
+   <FIELD ID="vec" arraysize="2" datatype="float" name="vec"/>
+   <FIELD ID="count" datatype="long" name="count"/>
+   <DATA>
+    <BINARY>
+     <STREAM encoding="base64">
+AAAAAT/0AAAAAAAAAGEAYQAAAAA/wAAAQCAAAAAAAAAAAAABAAAAAn/4AAAAAAAAAGIAYgAAAABAYAAAQJAAAAAgAAAAAAABAAAAA0AOAAAAAAAAAGMAYwAAAABAsAAAQNAAAH//////////     </STREAM>
+    </BINARY>
+   </DATA>
+  </TABLE>
+ </RESOURCE>
+</VOTABLE>

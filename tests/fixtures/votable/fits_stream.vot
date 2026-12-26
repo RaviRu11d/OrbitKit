@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3">
+ <RESOURCE><TABLE name="fits_table">
+  <FIELD name="x" datatype="int"/>
+  <DATA><FITS href="https://example.org/external.fits"/></DATA>
+ </TABLE></RESOURCE>
+</VOTABLE>
