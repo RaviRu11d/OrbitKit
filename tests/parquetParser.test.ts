@@ -171,6 +171,43 @@ describe("Parquet errors", () => {
   });
 });
 
+describe("Parquet CSP-safe pure-JS decompression", () => {
+  it("decodes snappy, gzip, and zstd while WebAssembly throws CompileError", async () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, "WebAssembly");
+    const CompileErrorCtor = globalThis.WebAssembly.CompileError;
+    const blocked = function blocked(): never {
+      throw new CompileErrorCtor("WebAssembly disabled for CSP regression test");
+    };
+    Object.defineProperty(globalThis, "WebAssembly", {
+      configurable: true,
+      value: new Proxy(globalThis.WebAssembly, {
+        get(target, prop, receiver) {
+          if (prop === "Module" || prop === "Instance" || prop === "compile" || prop === "instantiate") {
+            return blocked;
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      }),
+    });
+    try {
+      const snappy = await readParquetRows(await load("basic_snappy.parquet"), 0, 3);
+      expect(snappy.rowCount).toBe(3);
+      expect(snappy.rows[0]?.[0]).toBe(10);
+      expect(snappy.rows[0]?.[7]).toBe("alpha");
+
+      const gzip = await readParquetRows(await load("gzip_nullable.parquet"), 0, 2);
+      expect(gzip.rows).toEqual([[1, "x", 5], [null, "y", null]]);
+
+      const zstd = await readParquetRows(await load("zstd_nested.parquet"), 0, 3);
+      expect(zstd.rowCount).toBe(3);
+      expect(zstd.rows.map((row) => row[4])).toEqual([1, 2, 3]);
+    } finally {
+      if (original) Object.defineProperty(globalThis, "WebAssembly", original);
+      else delete (globalThis as { WebAssembly?: unknown }).WebAssembly;
+    }
+  });
+});
+
 describe("Parquet lazy byte-range reads", () => {
   function spyBlob(bytes: Uint8Array) {
     const data = new Uint8Array(bytes);

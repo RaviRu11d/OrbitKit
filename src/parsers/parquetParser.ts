@@ -4,27 +4,35 @@
  */
 import {
   parquetMetadataAsync, parquetRead, parquetSchema,
-  type AsyncBuffer, type FileMetaData, type SchemaElement, type SchemaTree,
+  type AsyncBuffer, type Compressors, type FileMetaData, type SchemaElement, type SchemaTree,
 } from "hyparquet";
-import { compressors } from "hyparquet-compressors";
+import { decompress as decompressZstd } from "fzstd";
+import { decompressBrotli } from "hyparquet-compressors/src/brotli.js";
+import { gunzip } from "hyparquet-compressors/src/gzip.js";
+import { decompressLz4, decompressLz4Raw } from "hyparquet-compressors/src/lz4.js";
 import type { CellValue, TableColumnMeta, TablePage, TableSchema } from "../core/tableTypes";
 import type { CsvMetadata } from "./csvParser";
 
 export interface ParquetMetaEntry { key: string; value: string; }
-export interface ParquetColumnSpec {
-  name: string; type: string; physicalType: string; logicalType: string; nullable: boolean; compression: string;
-}
+export interface ParquetColumnSpec { name: string; type: string; physicalType: string; logicalType: string; nullable: boolean; compression: string; }
 export interface ParquetSummary extends CsvMetadata {
   format: "PARQUET"; parquetVersion: number; rowGroupCount: number; createdBy: string; codecs: string[];
   keyValueMeta: ParquetMetaEntry[]; columnSpecs: ParquetColumnSpec[];
 }
 export interface ParquetTable {
-  readonly schema: TableSchema; readonly metadata: ParquetSummary;
-  readonly rawMetadata: FileMetaData; readonly file: AsyncBuffer;
+  readonly schema: TableSchema; readonly metadata: ParquetSummary; readonly rawMetadata: FileMetaData; readonly file: AsyncBuffer;
 }
 const META_VALUE_MAX = 400;
 const PAR1 = [0x50, 0x41, 0x52, 0x31];
-const SUPPORTED_CODECS = new Set(["UNCOMPRESSED", ...Object.keys(compressors)]);
+/** Pure-JS decompressors only; omitting SNAPPY lets hyparquet use its built-in JS decoder. */
+const compressors: Compressors = {
+  GZIP: (input, outputLength) => gunzip(input, new Uint8Array(outputLength)),
+  BROTLI: decompressBrotli,
+  ZSTD: (input) => decompressZstd(input),
+  LZ4: decompressLz4,
+  LZ4_RAW: decompressLz4Raw,
+};
+const SUPPORTED_CODECS = new Set(["UNCOMPRESSED", "SNAPPY", ...Object.keys(compressors)]);
 const MIN_SAFE = BigInt(Number.MIN_SAFE_INTEGER), MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 interface BaseKind { kind: TableColumnMeta["kind"]; plottable: boolean; int64: boolean; }
 const STR: BaseKind = { kind: "string", plottable: false, int64: false };
@@ -34,15 +42,12 @@ const INT64: BaseKind = { kind: "number", plottable: true, int64: true };
 
 /** Byte-range AsyncBuffer over a Blob/File; never reads the full file. */
 export function createParquetAsyncBuffer(blob: Blob): AsyncBuffer {
-  return {
-    byteLength: blob.size,
-    slice: (start, end = blob.size) => blob.slice(start, Math.min(end, blob.size)).arrayBuffer(),
-  };
+  return { byteLength: blob.size,
+    slice: (start, end = blob.size) => blob.slice(start, Math.min(end, blob.size)).arrayBuffer() };
 }
 const isPar1 = (bytes: Uint8Array): boolean =>
   bytes.length >= 4 && PAR1.every((byte, index) => bytes[index] === byte);
-const truncateMetaValue = (value: string): string => value.length <= META_VALUE_MAX
-  ? value : `${value.slice(0, META_VALUE_MAX)}… (${value.length} chars total)`;
+const truncateMetaValue = (value: string): string => value.length <= META_VALUE_MAX ? value : `${value.slice(0, META_VALUE_MAX)}… (${value.length} chars total)`;
 /** Reject LZO and any codec without a bundled decompressor. */
 export function assertSupportedCodecs(codecs: readonly string[]): void {
   for (const codec of codecs) if (!SUPPORTED_CODECS.has(codec)) throw new Error(
@@ -53,8 +58,7 @@ export function assertSupportedCodecs(codecs: readonly string[]): void {
 function columnCodecs(metadata: FileMetaData, name?: string): string[] {
   const codecs: string[] = [];
   for (const group of metadata.row_groups) for (const column of group.columns) {
-    const meta = column.meta_data;
-    if (meta?.codec === undefined) continue;
+    const meta = column.meta_data; if (meta?.codec === undefined) continue;
     if (name !== undefined && meta.path_in_schema[0] !== name) continue;
     if (!codecs.includes(meta.codec)) codecs.push(meta.codec);
   }
@@ -70,8 +74,7 @@ function logicalLabel(el: SchemaElement): string {
   if (logical.type === "TIME" || logical.type === "TIMESTAMP") return `${logical.type}(${logical.unit})`;
   return logical.type;
 }
-const isDecimal = (el: SchemaElement): boolean =>
-  el.converted_type === "DECIMAL" || el.logical_type?.type === "DECIMAL";
+const isDecimal = (el: SchemaElement): boolean => el.converted_type === "DECIMAL" || el.logical_type?.type === "DECIMAL";
 function isTemporal(el: SchemaElement): boolean {
   const converted = el.converted_type, type = el.logical_type?.type;
   if (converted === "DATE" || converted === "TIME_MILLIS" || converted === "TIME_MICROS" ||
@@ -79,8 +82,7 @@ function isTemporal(el: SchemaElement): boolean {
   return type === "DATE" || type === "TIME" || type === "TIMESTAMP";
 }
 function classifyColumn(tree: SchemaTree): BaseKind {
-  const el = tree.element;
-  if (tree.children.length > 0 || el.type === undefined) return STR;
+  const el = tree.element; if (tree.children.length > 0 || el.type === undefined) return STR;
   if (el.type === "BOOLEAN") return BOOL;
   if (isDecimal(el) || el.logical_type?.type === "FLOAT16") return NUM;
   if (el.type === "FLOAT" || el.type === "DOUBLE") return NUM;
@@ -114,11 +116,9 @@ function isSafeInt64(tree: SchemaTree, metadata: FileMetaData): boolean {
 }
 function buildSchema(metadata: FileMetaData, tree: SchemaTree): TableSchema {
   const columns: TableColumnMeta[] = tree.children.map((child, index) => {
-    const base = classifyColumn(child);
-    const unsafe = base.int64 && !isSafeInt64(child, metadata);
+    const base = classifyColumn(child); const unsafe = base.int64 && !isSafeInt64(child, metadata);
     return {
-      index, name: child.element.name, unit: "", kind: unsafe ? "string" : base.kind,
-      plottable: !unsafe && base.plottable,
+      index, name: child.element.name, unit: "", kind: unsafe ? "string" : base.kind, plottable: !unsafe && base.plottable,
     };
   });
   return { rowCount: Number(metadata.num_rows), columns };
@@ -129,8 +129,7 @@ function buildColumnSpecs(metadata: FileMetaData, children: readonly SchemaTree[
     return {
       name: el.name, physicalType, logicalType,
       type: logicalType !== "" && logicalType !== physicalType ? `${physicalType} (${logicalType})` : physicalType,
-      nullable: el.repetition_type !== "REQUIRED",
-      compression: columnCodecs(metadata, el.name).join(", "),
+      nullable: el.repetition_type !== "REQUIRED", compression: columnCodecs(metadata, el.name).join(", "),
     };
   });
 }
@@ -149,9 +148,7 @@ function buildSummary(
 }
 function wrapParquetError(err: unknown): Error {
   const message = err instanceof Error ? err.message : String(err);
-  if (/^(Truncated|Not a Parquet|Corrupt Parquet|Unsupported Parquet)/.test(message)) {
-    return err instanceof Error ? err : new Error(message);
-  }
+  if (/^(Truncated|Not a Parquet|Corrupt Parquet|Unsupported Parquet)/.test(message)) return err instanceof Error ? err : new Error(message);
   if (/footer != PAR1/.test(message)) return new Error(
     'Truncated or corrupt Parquet file: the footer does not end with "PAR1" (the file may be incomplete).',
   );
@@ -186,9 +183,7 @@ export async function parseParquetBlob(blob: Blob): Promise<ParquetTable> {
     throw wrapParquetError(err);
   }
 }
-async function readColumns(
-  table: ParquetTable, columns: string[], rowStart?: number, rowEnd?: number,
-): Promise<unknown[][]> {
+async function readColumns(table: ParquetTable, columns: string[], rowStart?: number, rowEnd?: number): Promise<unknown[][]> {
   let rows: unknown[][] = [];
   await parquetRead({
     file: table.file, metadata: table.rawMetadata, compressors, columns, rowStart, rowEnd,
