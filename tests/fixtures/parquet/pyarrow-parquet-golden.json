@@ -1,0 +1,1343 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "public/samples/gaia_nearby.parquet",
+      "rowCount": 30,
+      "columnCount": 6,
+      "rowGroupCount": 1,
+      "createdBy": "parquet-cpp-arrow version 25.0.1",
+      "codecs": [
+        "SNAPPY"
+      ],
+      "columns": [
+        {
+          "index": 0,
+          "name": "source_id",
+          "arrowType": "int64",
+          "physicalType": "INT64",
+          "logicalType": "",
+          "type": "INT64",
+          "nullable": true,
+          "compression": "SNAPPY",
+          "unsafeInt64": true,
+          "kind": "string",
+          "plottable": false
+        },
+        {
+          "index": 1,
+          "name": "ra",
+          "arrowType": "double",
+          "physicalType": "DOUBLE",
+          "logicalType": "",
+          "type": "DOUBLE",
+          "nullable": true,
+          "compression": "SNAPPY",
+          "unsafeInt64": false,
+          "kind": "number",
+          "plottable": true
+        },
+        {
+          "index": 2,
+          "name": "dec",
+          "arrowType": "double",
+          "physicalType": "DOUBLE",
+          "logicalType": "",
+          "type": "DOUBLE",
+          "nullable": true,
+          "compression": "SNAPPY",
+          "unsafeInt64": false,
+          "kind": "number",
+          "plottable": true
+        },
+        {
+          "index": 3,
+          "name": "parallax",
+          "arrowType": "double",
+          "physicalType": "DOUBLE",
+          "logicalType": "",
+          "type": "DOUBLE",
+          "nullable": true,
+          "compression": "SNAPPY",
+          "unsafeInt64": false,
+          "kind": "number",
+          "plottable": true
+        },
+        {
+          "index": 4,
+          "name": "phot_g_mean_mag",
+          "arrowType": "double",
+          "physicalType": "DOUBLE",
+          "logicalType": "",
+          "type": "DOUBLE",
+          "nullable": true,
+          "compression": "SNAPPY",
+          "unsafeInt64": false,
+          "kind": "number",
+          "plottable": true
+        },
+        {
+          "index": 5,
+          "name": "bp_rp",
+          "arrowType": "double",
+          "physicalType": "DOUBLE",
+          "logicalType": "",
+          "type": "DOUBLE",
+          "nullable": true,
+          "compression": "SNAPPY",
+          "unsafeInt64": false,
+          "kind": "number",
+          "plottable": true
+        }
+      ],
+      "rows": [
+        {
+          "row": 0,
+          "values": [
+            "5853498713190525696",
+            45.0,
+            -62.0,
+            3.5,
+            4.2,
+            null
+          ]
+        },
+        {
+          "row": 1,
+          "values": [
+            "5853498813190630425",
+            56.37,
+            -56.25,
+            25.55,
+            8.62,
+            0.875
+          ]
+        },
+        {
+          "row": 2,
+          "values": [
+            "5853498913190735154",
+            67.74,
+            -50.5,
+            47.6,
+            13.04,
+            1.4
+          ]
+        },
+        {
+          "row": 3,
+          "values": [
+            "5853499013190839883",
+            79.11,
+            -44.75,
+            null,
+            7.26,
+            1.925
+          ]
+        },
+        {
+          "row": 4,
+          "values": [
+            "5853499113190944612",
+            90.48,
+            -43.6,
+            3.5,
+            11.68,
+            2.45
+          ]
+        },
+        {
+          "row": 5,
+          "values": [
+            "5853498713191049341",
+            101.85,
+            -37.85,
+            25.55,
+            null,
+            0.56
+          ]
+        },
+        {
+          "row": 6,
+          "values": [
+            "5853498813191154070",
+            113.22,
+            -32.1,
+            47.6,
+            10.32,
+            1.085
+          ]
+        },
+        {
+          "row": 7,
+          "values": [
+            "5853498913191258799",
+            124.59,
+            -26.35,
+            69.65,
+            4.54,
+            1.61
+          ]
+        },
+        {
+          "row": 8,
+          "values": [
+            "5853499013191363528",
+            135.96,
+            -25.2,
+            3.5,
+            8.96,
+            null
+          ]
+        },
+        {
+          "row": 9,
+          "values": [
+            "5853499113191468257",
+            147.33,
+            -19.45,
+            25.55,
+            13.38,
+            2.66
+          ]
+        },
+        {
+          "row": 10,
+          "values": [
+            "5853498713191572986",
+            158.7,
+            -13.7,
+            47.6,
+            7.6,
+            0.77
+          ]
+        },
+        {
+          "row": 11,
+          "values": [
+            "5853498813191677715",
+            170.07,
+            -7.95,
+            null,
+            12.02,
+            1.295
+          ]
+        },
+        {
+          "row": 12,
+          "values": [
+            "5853498913191782444",
+            181.44,
+            -6.8,
+            3.5,
+            6.24,
+            1.82
+          ]
+        },
+        {
+          "row": 13,
+          "values": [
+            "5853499013191887173",
+            192.81,
+            -1.05,
+            25.55,
+            10.66,
+            2.345
+          ]
+        },
+        {
+          "row": 14,
+          "values": [
+            "5853499113191991902",
+            204.18,
+            4.7,
+            47.6,
+            null,
+            0.455
+          ]
+        },
+        {
+          "row": 15,
+          "values": [
+            "5853498713192096631",
+            215.55,
+            10.45,
+            69.65,
+            9.3,
+            0.98
+          ]
+        },
+        {
+          "row": 16,
+          "values": [
+            "5853498813192201360",
+            226.92,
+            11.6,
+            3.5,
+            13.72,
+            null
+          ]
+        },
+        {
+          "row": 17,
+          "values": [
+            "5853498913192306089",
+            238.29,
+            17.35,
+            25.55,
+            7.94,
+            2.03
+          ]
+        },
+        {
+          "row": 18,
+          "values": [
+            "5853499013192410818",
+            249.66,
+            23.1,
+            47.6,
+            12.36,
+            2.555
+          ]
+        },
+        {
+          "row": 19,
+          "values": [
+            "5853499113192515547",
+            261.03,
+            28.85,
+            null,
+            6.58,
+            0.665
+          ]
+        },
+        {
+          "row": 20,
+          "values": [
+            "5853498713192620276",
+            272.4,
+            30.0,
+            3.5,
+            11.0,
+            1.19
+          ]
+        },
+        {
+          "row": 21,
+          "values": [
+            "5853498813192725005",
+            283.77,
+            35.75,
+            25.55,
+            5.22,
+            1.715
+          ]
+        },
+        {
+          "row": 22,
+          "values": [
+            "5853498913192829734",
+            295.14,
+            41.5,
+            47.6,
+            9.64,
+            2.24
+          ]
+        },
+        {
+          "row": 23,
+          "values": [
+            "5853499013192934463",
+            306.51,
+            47.25,
+            69.65,
+            null,
+            0.35
+          ]
+        },
+        {
+          "row": 24,
+          "values": [
+            "5853499113193039192",
+            317.88,
+            48.4,
+            3.5,
+            8.28,
+            null
+          ]
+        },
+        {
+          "row": 25,
+          "values": [
+            "5853498713193143921",
+            329.25,
+            54.15,
+            25.55,
+            12.7,
+            1.4
+          ]
+        },
+        {
+          "row": 26,
+          "values": [
+            "5853498813193248650",
+            340.62,
+            59.9,
+            47.6,
+            6.92,
+            1.925
+          ]
+        },
+        {
+          "row": 27,
+          "values": [
+            "5853498913193353379",
+            351.99,
+            65.65,
+            null,
+            11.34,
+            2.45
+          ]
+        },
+        {
+          "row": 28,
+          "values": [
+            "5853499013193458108",
+            3.36,
+            66.8,
+            3.5,
+            5.56,
+            0.56
+          ]
+        },
+        {
+          "row": 29,
+          "values": [
+            "5853499113193562837",
+            14.73,
+            72.55,
+            25.55,
+            9.98,
+            null
+          ]
+        }
+      ],
+      "nullPositions": [
+        {
+          "row": 0,
+          "column": 5,
+          "name": "bp_rp"
+        },
+        {
+          "row": 3,
+          "column": 3,
+          "name": "parallax"
+        },
+        {
+          "row": 5,
+          "column": 4,
+          "name": "phot_g_mean_mag"
+        },
+        {
+          "row": 8,
+          "column": 5,
+          "name": "bp_rp"
+        },
+        {
+          "row": 11,
+          "column": 3,
+          "name": "parallax"
+        },
+        {
+          "row": 14,
+          "column": 4,
+          "name": "phot_g_mean_mag"
+        },
+        {
+          "row": 16,
+          "column": 5,
+          "name": "bp_rp"
+        },
+        {
+          "row": 19,
+          "column": 3,
+          "name": "parallax"
+        },
+        {
+          "row": 23,
+          "column": 4,
+          "name": "phot_g_mean_mag"
+        },
+        {
+          "row": 24,
+          "column": 5,
+          "name": "bp_rp"
+        },
+        {
+          "row": 27,
+          "column": 3,
+          "name": "parallax"
+        },
+        {
+          "row": 29,
+          "column": 5,
+          "name": "bp_rp"
+        }
+      ],
+      "nonFinitePositions": [],
+      "numericColumns": [
+        {
+          "index": 1,
+          "name": "ra",
+          "finiteCount": 30,
+          "nullCount": 0,
+          "min": 3.36,
+          "max": 351.99,
+          "values": [
+            45.0,
+            56.37,
+            67.74,
+            79.11,
+            90.48,
+            101.85,
+            113.22,
+            124.59,
+            135.96,
+            147.33,
+            158.7,
+            170.07,
+            181.44,
+            192.81,
+            204.18,
+            215.55,
+            226.92,
+            238.29,
+            249.66,
+            261.03,
+            272.4,
+            283.77,
+            295.14,
+            306.51,
+            317.88,
+            329.25,
+            340.62,
+            351.99,
+            3.36,
+            14.73
+          ]
+        },
+        {
+          "index": 2,
+          "name": "dec",
+          "finiteCount": 30,
+          "nullCount": 0,
+          "min": -62.0,
+          "max": 72.55,
+          "values": [
+            -62.0,
+            -56.25,
+            -50.5,
+            -44.75,
+            -43.6,
+            -37.85,
+            -32.1,
+            -26.35,
+            -25.2,
+            -19.45,
+            -13.7,
+            -7.95,
+            -6.8,
+            -1.05,
+            4.7,
+            10.45,
+            11.6,
+            17.35,
+            23.1,
+            28.85,
+            30.0,
+            35.75,
+            41.5,
+            47.25,
+            48.4,
+            54.15,
+            59.9,
+            65.65,
+            66.8,
+            72.55
+          ]
+        },
+        {
+          "index": 3,
+          "name": "parallax",
+          "finiteCount": 26,
+          "nullCount": 4,
+          "min": 3.5,
+          "max": 69.65,
+          "values": [
+            3.5,
+            25.55,
+            47.6,
+            null,
+            3.5,
+            25.55,
+            47.6,
+            69.65,
+            3.5,
+            25.55,
+            47.6,
+            null,
+            3.5,
+            25.55,
+            47.6,
+            69.65,
+            3.5,
+            25.55,
+            47.6,
+            null,
+            3.5,
+            25.55,
+            47.6,
+            69.65,
+            3.5,
+            25.55,
+            47.6,
+            null,
+            3.5,
+            25.55
+          ]
+        },
+        {
+          "index": 4,
+          "name": "phot_g_mean_mag",
+          "finiteCount": 27,
+          "nullCount": 3,
+          "min": 4.2,
+          "max": 13.72,
+          "values": [
+            4.2,
+            8.62,
+            13.04,
+            7.26,
+            11.68,
+            null,
+            10.32,
+            4.54,
+            8.96,
+            13.38,
+            7.6,
+            12.02,
+            6.24,
+            10.66,
+            null,
+            9.3,
+            13.72,
+            7.94,
+            12.36,
+            6.58,
+            11.0,
+            5.22,
+            9.64,
+            null,
+            8.28,
+            12.7,
+            6.92,
+            11.34,
+            5.56,
+            9.98
+          ]
+        },
+        {
+          "index": 5,
+          "name": "bp_rp",
+          "finiteCount": 25,
+          "nullCount": 5,
+          "min": 0.35,
+          "max": 2.66,
+          "values": [
+            null,
+            0.875,
+            1.4,
+            1.925,
+            2.45,
+            0.56,
+            1.085,
+            1.61,
+            null,
+            2.66,
+            0.77,
+            1.295,
+            1.82,
+            2.345,
+            0.455,
+            0.98,
+            null,
+            2.03,
+            2.555,
+            0.665,
+            1.19,
+            1.715,
+            2.24,
+            0.35,
+            null,
+            1.4,
+            1.925,
+            2.45,
+            0.56,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "path": "tests/fixtures/parquet/basic_snappy.parquet",
+      "rowCount": 3,
+      "columnCount": 10,
+      "rowGroupCount": 2,
+      "createdBy": "parquet-cpp-arrow version 25.0.1",
+      "codecs": [
+        "SNAPPY"
+      ],
+      "columns": [
+        {
+          "index": 0,
+          "name": "seq",
+          "arrowType": "int32",
+          "physicalType": "INT32",
+          "logicalType": "",
+          "type": "INT32",
+          "nullable": false,
+          "compression": "SNAPPY",
+          "unsafeInt64": false,
+          "kind": "number",
+          "plottable": true
+        },
+        {
+          "index": 1,
+          "name": "safe_i64",
+          "arrowType": "int64",
+          "physicalType": "INT64",
+          "logicalType": "",
+          "type": "INT64",
+          "nullable": true,
+          "compression": "SNAPPY",
+          "unsafeInt64": false,
+          "kind": "number",
+          "plottable": true
+        },
+        {
+          "index": 2,
+          "name": "mixed_i64",
+          "arrowType": "int64",
+          "physicalType": "INT64",
+          "logicalType": "",
+          "type": "INT64",
+          "nullable": true,
+          "compression": "SNAPPY",
+          "unsafeInt64": true,
+          "kind": "string",
+          "plottable": false
+        },
+        {
+          "index": 3,
+          "name": "id64",
+          "arrowType": "int64",
+          "physicalType": "INT64",
+          "logicalType": "",
+          "type": "INT64",
+          "nullable": true,
+          "compression": "SNAPPY",
+          "unsafeInt64": true,
+          "kind": "string",
+          "plottable": false
+        },
+        {
+          "index": 4,
+          "name": "score",
+          "arrowType": "double",
+          "physicalType": "DOUBLE",
+          "logicalType": "",
+          "type": "DOUBLE",
+          "nullable": true,
+          "compression": "SNAPPY",
+          "unsafeInt64": false,
+          "kind": "number",
+          "plottable": true
+        },
+        {
+          "index": 5,
+          "name": "ratio",
+          "arrowType": "float",
+          "physicalType": "FLOAT",
+          "logicalType": "",
+          "type": "FLOAT",
+          "nullable": true,
+          "compression": "SNAPPY",
+          "unsafeInt64": false,
+          "kind": "number",
+          "plottable": true
+        },
+        {
+          "index": 6,
+          "name": "active",
+          "arrowType": "bool",
+          "physicalType": "BOOLEAN",
+          "logicalType": "",
+          "type": "BOOLEAN",
+          "nullable": true,
+          "compression": "SNAPPY",
+          "unsafeInt64": false,
+          "kind": "boolean",
+          "plottable": false
+        },
+        {
+          "index": 7,
+          "name": "name",
+          "arrowType": "string",
+          "physicalType": "BYTE_ARRAY",
+          "logicalType": "STRING",
+          "type": "BYTE_ARRAY (STRING)",
+          "nullable": true,
+          "compression": "SNAPPY",
+          "unsafeInt64": false,
+          "kind": "string",
+          "plottable": false
+        },
+        {
+          "index": 8,
+          "name": "when",
+          "arrowType": "timestamp[ms]",
+          "physicalType": "INT64",
+          "logicalType": "TIMESTAMP(MILLIS)",
+          "type": "INT64 (TIMESTAMP(MILLIS))",
+          "nullable": true,
+          "compression": "SNAPPY",
+          "unsafeInt64": false,
+          "kind": "string",
+          "plottable": false
+        },
+        {
+          "index": 9,
+          "name": "day",
+          "arrowType": "date32[day]",
+          "physicalType": "INT32",
+          "logicalType": "DATE",
+          "type": "INT32 (DATE)",
+          "nullable": true,
+          "compression": "SNAPPY",
+          "unsafeInt64": false,
+          "kind": "string",
+          "plottable": false
+        }
+      ],
+      "rows": [
+        {
+          "row": 0,
+          "values": [
+            10,
+            100,
+            "1",
+            "9007199254740993",
+            1.5,
+            0.5,
+            true,
+            "alpha",
+            "2024-01-02T03:04:05.000Z",
+            "2024-01-02T00:00:00.000Z"
+          ]
+        },
+        {
+          "row": 1,
+          "values": [
+            20,
+            -200,
+            "2",
+            "9007199254740995",
+            null,
+            1.25,
+            false,
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "row": 2,
+          "values": [
+            30,
+            300,
+            "9007199254740993",
+            "1234567890123456789",
+            3.25,
+            null,
+            true,
+            "gamma",
+            "2024-06-07T08:09:10.500Z",
+            "2024-12-31T00:00:00.000Z"
+          ]
+        }
+      ],
+      "nullPositions": [
+        {
+          "row": 1,
+          "column": 4,
+          "name": "score"
+        },
+        {
+          "row": 1,
+          "column": 7,
+          "name": "name"
+        },
+        {
+          "row": 1,
+          "column": 8,
+          "name": "when"
+        },
+        {
+          "row": 1,
+          "column": 9,
+          "name": "day"
+        },
+        {
+          "row": 2,
+          "column": 5,
+          "name": "ratio"
+        }
+      ],
+      "nonFinitePositions": [],
+      "numericColumns": [
+        {
+          "index": 0,
+          "name": "seq",
+          "finiteCount": 3,
+          "nullCount": 0,
+          "min": 10,
+          "max": 30,
+          "values": [
+            10,
+            20,
+            30
+          ]
+        },
+        {
+          "index": 1,
+          "name": "safe_i64",
+          "finiteCount": 3,
+          "nullCount": 0,
+          "min": -200,
+          "max": 300,
+          "values": [
+            100,
+            -200,
+            300
+          ]
+        },
+        {
+          "index": 4,
+          "name": "score",
+          "finiteCount": 2,
+          "nullCount": 1,
+          "min": 1.5,
+          "max": 3.25,
+          "values": [
+            1.5,
+            null,
+            3.25
+          ]
+        },
+        {
+          "index": 5,
+          "name": "ratio",
+          "finiteCount": 2,
+          "nullCount": 1,
+          "min": 0.5,
+          "max": 1.25,
+          "values": [
+            0.5,
+            1.25,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "path": "tests/fixtures/parquet/gzip_nullable.parquet",
+      "rowCount": 2,
+      "columnCount": 3,
+      "rowGroupCount": 1,
+      "createdBy": "parquet-cpp-arrow version 25.0.1",
+      "codecs": [
+        "GZIP"
+      ],
+      "columns": [
+        {
+          "index": 0,
+          "name": "a",
+          "arrowType": "int32",
+          "physicalType": "INT32",
+          "logicalType": "",
+          "type": "INT32",
+          "nullable": true,
+          "compression": "GZIP",
+          "unsafeInt64": false,
+          "kind": "number",
+          "plottable": true
+        },
+        {
+          "index": 1,
+          "name": "s",
+          "arrowType": "string",
+          "physicalType": "BYTE_ARRAY",
+          "logicalType": "STRING",
+          "type": "BYTE_ARRAY (STRING)",
+          "nullable": true,
+          "compression": "GZIP",
+          "unsafeInt64": false,
+          "kind": "string",
+          "plottable": false
+        },
+        {
+          "index": 2,
+          "name": "ok_i64",
+          "arrowType": "int64",
+          "physicalType": "INT64",
+          "logicalType": "",
+          "type": "INT64",
+          "nullable": true,
+          "compression": "GZIP",
+          "unsafeInt64": false,
+          "kind": "number",
+          "plottable": true
+        }
+      ],
+      "rows": [
+        {
+          "row": 0,
+          "values": [
+            1,
+            "x",
+            5
+          ]
+        },
+        {
+          "row": 1,
+          "values": [
+            null,
+            "y",
+            null
+          ]
+        }
+      ],
+      "nullPositions": [
+        {
+          "row": 1,
+          "column": 0,
+          "name": "a"
+        },
+        {
+          "row": 1,
+          "column": 2,
+          "name": "ok_i64"
+        }
+      ],
+      "nonFinitePositions": [],
+      "numericColumns": [
+        {
+          "index": 0,
+          "name": "a",
+          "finiteCount": 1,
+          "nullCount": 1,
+          "min": 1,
+          "max": 1,
+          "values": [
+            1,
+            null
+          ]
+        },
+        {
+          "index": 2,
+          "name": "ok_i64",
+          "finiteCount": 1,
+          "nullCount": 1,
+          "min": 5,
+          "max": 5,
+          "values": [
+            5,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "path": "tests/fixtures/parquet/zstd_nested.parquet",
+      "rowCount": 3,
+      "columnCount": 5,
+      "rowGroupCount": 1,
+      "createdBy": "parquet-cpp-arrow version 25.0.1",
+      "codecs": [
+        "ZSTD"
+      ],
+      "columns": [
+        {
+          "index": 0,
+          "name": "tags",
+          "arrowType": "list<element: int32>",
+          "physicalType": "GROUP",
+          "logicalType": "LIST",
+          "type": "GROUP (LIST)",
+          "nullable": true,
+          "compression": "ZSTD",
+          "unsafeInt64": false,
+          "kind": "string",
+          "plottable": false
+        },
+        {
+          "index": 1,
+          "name": "attrs",
+          "arrowType": "struct<key: string, value: double>",
+          "physicalType": "GROUP",
+          "logicalType": "",
+          "type": "GROUP",
+          "nullable": true,
+          "compression": "ZSTD",
+          "unsafeInt64": false,
+          "kind": "string",
+          "plottable": false
+        },
+        {
+          "index": 2,
+          "name": "lookup",
+          "arrowType": "map<string, int32 ('lookup')>",
+          "physicalType": "GROUP",
+          "logicalType": "MAP",
+          "type": "GROUP (MAP)",
+          "nullable": true,
+          "compression": "ZSTD",
+          "unsafeInt64": false,
+          "kind": "string",
+          "plottable": false
+        },
+        {
+          "index": 3,
+          "name": "u64",
+          "arrowType": "uint64",
+          "physicalType": "INT64",
+          "logicalType": "INTEGER(64,unsigned)",
+          "type": "INT64 (INTEGER(64,unsigned))",
+          "nullable": true,
+          "compression": "ZSTD",
+          "unsafeInt64": true,
+          "kind": "string",
+          "plottable": false
+        },
+        {
+          "index": 4,
+          "name": "small_u64",
+          "arrowType": "uint64",
+          "physicalType": "INT64",
+          "logicalType": "INTEGER(64,unsigned)",
+          "type": "INT64 (INTEGER(64,unsigned))",
+          "nullable": true,
+          "compression": "ZSTD",
+          "unsafeInt64": false,
+          "kind": "number",
+          "plottable": true
+        }
+      ],
+      "rows": [
+        {
+          "row": 0,
+          "values": [
+            [
+              1,
+              2
+            ],
+            {
+              "key": "a",
+              "value": 1.5
+            },
+            {
+              "k1": 1,
+              "k2": 2
+            },
+            "18446744073709551615",
+            1
+          ]
+        },
+        {
+          "row": 1,
+          "values": [
+            [
+              3
+            ],
+            {
+              "key": "b",
+              "value": 2.5
+            },
+            {},
+            "1",
+            2
+          ]
+        },
+        {
+          "row": 2,
+          "values": [
+            null,
+            null,
+            null,
+            "9007199254740993",
+            3
+          ]
+        }
+      ],
+      "nullPositions": [
+        {
+          "row": 2,
+          "column": 0,
+          "name": "tags"
+        },
+        {
+          "row": 2,
+          "column": 1,
+          "name": "attrs"
+        },
+        {
+          "row": 2,
+          "column": 2,
+          "name": "lookup"
+        }
+      ],
+      "nonFinitePositions": [],
+      "numericColumns": [
+        {
+          "index": 4,
+          "name": "small_u64",
+          "finiteCount": 3,
+          "nullCount": 0,
+          "min": 1,
+          "max": 3,
+          "values": [
+            1,
+            2,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "path": "tests/fixtures/parquet/no_stats.parquet",
+      "rowCount": 3,
+      "columnCount": 2,
+      "rowGroupCount": 1,
+      "createdBy": "parquet-cpp-arrow version 25.0.1",
+      "codecs": [
+        "UNCOMPRESSED"
+      ],
+      "columns": [
+        {
+          "index": 0,
+          "name": "v",
+          "arrowType": "int64",
+          "physicalType": "INT64",
+          "logicalType": "",
+          "type": "INT64",
+          "nullable": true,
+          "compression": "UNCOMPRESSED",
+          "unsafeInt64": true,
+          "kind": "string",
+          "plottable": false
+        },
+        {
+          "index": 1,
+          "name": "w",
+          "arrowType": "int64",
+          "physicalType": "INT64",
+          "logicalType": "",
+          "type": "INT64",
+          "nullable": true,
+          "compression": "UNCOMPRESSED",
+          "unsafeInt64": true,
+          "kind": "string",
+          "plottable": false
+        }
+      ],
+      "rows": [
+        {
+          "row": 0,
+          "values": [
+            "1",
+            "4"
+          ]
+        },
+        {
+          "row": 1,
+          "values": [
+            "2",
+            "5"
+          ]
+        },
+        {
+          "row": 2,
+          "values": [
+            "3",
+            "6"
+          ]
+        }
+      ],
+      "nullPositions": [],
+      "nonFinitePositions": [],
+      "numericColumns": []
+    },
+    {
+      "path": "tests/fixtures/parquet/empty.parquet",
+      "rowCount": 0,
+      "columnCount": 2,
+      "rowGroupCount": 1,
+      "createdBy": "parquet-cpp-arrow version 25.0.1",
+      "codecs": [
+        "UNCOMPRESSED"
+      ],
+      "columns": [
+        {
+          "index": 0,
+          "name": "a",
+          "arrowType": "int64",
+          "physicalType": "INT64",
+          "logicalType": "",
+          "type": "INT64",
+          "nullable": true,
+          "compression": "UNCOMPRESSED",
+          "unsafeInt64": false,
+          "kind": "number",
+          "plottable": true
+        },
+        {
+          "index": 1,
+          "name": "b",
+          "arrowType": "string",
+          "physicalType": "BYTE_ARRAY",
+          "logicalType": "STRING",
+          "type": "BYTE_ARRAY (STRING)",
+          "nullable": true,
+          "compression": "UNCOMPRESSED",
+          "unsafeInt64": false,
+          "kind": "string",
+          "plottable": false
+        }
+      ],
+      "rows": [],
+      "nullPositions": [],
+      "nonFinitePositions": [],
+      "numericColumns": [
+        {
+          "index": 0,
+          "name": "a",
+          "finiteCount": 0,
+          "nullCount": 0,
+          "min": null,
+          "max": null,
+          "values": []
+        }
+      ]
+    }
+  ]
+}
