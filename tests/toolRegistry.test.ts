@@ -28,7 +28,11 @@ describe("hash routing", () => {
   it("maps the known tool routes to their tool launch views", () => {
     expect(parseHashRoute("#/fits")).toEqual({ kind: "tool", toolId: "fits" });
     expect(parseHashRoute("#/tables")).toEqual({ kind: "tool", toolId: "tables" });
+    expect(parseHashRoute("#/parquet")).toEqual({ kind: "tool", toolId: "parquet" });
+    expect(parseHashRoute("#/votable")).toEqual({ kind: "tool", toolId: "votable" });
     expect(parseHashRoute("#/fits/")).toEqual({ kind: "tool", toolId: "fits" });
+    expect(parseHashRoute("#/parquet/")).toEqual({ kind: "tool", toolId: "parquet" });
+    expect(parseHashRoute("#/votable/")).toEqual({ kind: "tool", toolId: "votable" });
     expect(parseHashRoute(" #/TABLES ")).toEqual({ kind: "tool", toolId: "tables" });
   });
 
@@ -40,6 +44,11 @@ describe("hash routing", () => {
       kind: "tool",
       toolId: "tables",
     });
+    expect(parseHashRoute("#/parquet?theme=light")).toEqual({
+      kind: "tool",
+      toolId: "parquet",
+    });
+    expect(parseHashRoute("#/votable?x=1")).toEqual({ kind: "tool", toolId: "votable" });
     expect(parseHashRoute("#/?theme=light")).toEqual({ kind: "dashboard" });
     expect(parseHashRoute("#/fits?")).toEqual({ kind: "tool", toolId: "fits" });
   });
@@ -52,12 +61,12 @@ describe("format-to-tool mapping", () => {
       ["ECSV", "tables"],
       ["CSV", "tables"],
       ["TSV", "tables"],
-      ["PARQUET", "tables"],
+      ["PARQUET", "parquet"],
+      ["VOTABLE", "votable"],
       ["UNKNOWN", null],
       ["HDF5", null],
       ["NETCDF3", null],
       ["GEOTIFF", null],
-      ["VOTABLE", "tables"],
       ["GZIP", null],
     ];
     for (const [format, expected] of cases) {
@@ -75,8 +84,8 @@ describe("format-to-tool mapping", () => {
 });
 
 describe("tool registry", () => {
-  it("defines the two live tools with stable titles, routes, and filters", () => {
-    expect(TOOLS.map((tool) => tool.id)).toEqual(["fits", "tables"]);
+  it("defines the four live tools with stable titles, routes, and filters", () => {
+    expect(TOOLS.map((tool) => tool.id)).toEqual(["fits", "tables", "parquet", "votable"]);
     for (const tool of TOOLS) {
       expect(tool.route).toBe(`#/${tool.id}`);
       expect(parseHashRoute(tool.route)).toEqual({ kind: "tool", toolId: tool.id });
@@ -90,27 +99,31 @@ describe("tool registry", () => {
     }
     expect(getToolById("fits").title).toBe("FITS Inspector");
     expect(getToolById("tables").title).toBe("CSV / ECSV Explorer");
+    expect(getToolById("parquet").title).toBe("Parquet Explorer");
+    expect(getToolById("votable").title).toBe("VOTable Inspector");
     expect(getToolById("fits").formats).toEqual(["FITS"]);
-    expect(getToolById("tables").formats).toEqual([
-      "ECSV",
-      "CSV",
-      "TSV",
-      "PARQUET",
-      "VOTABLE",
-    ]);
+    expect(getToolById("tables").formats).toEqual(["ECSV", "CSV", "TSV"]);
+    expect(getToolById("parquet").formats).toEqual(["PARQUET"]);
+    expect(getToolById("votable").formats).toEqual(["VOTABLE"]);
     expect(getToolById("fits").accept).toBe(".fits,.fit,.fts,.fz,.gz");
-    expect(getToolById("tables").accept).toBe(
-      ".ecsv,.csv,.tsv,.tab,.txt,.parquet,.pq,.vot,.votable,.xml",
-    );
+    expect(getToolById("tables").accept).toBe(".ecsv,.csv,.tsv,.tab,.txt");
+    expect(getToolById("parquet").accept).toBe(".parquet,.pq");
+    expect(getToolById("votable").accept).toBe(".vot,.votable,.xml");
     expect(() => getToolById("nope" as ToolId)).toThrow(/Unknown tool/);
   });
 
   it("keeps every sample URL, MIME type, and extension well-formed", () => {
     const seenIds = new Set<string>();
     const seenFiles = new Set<string>();
+    const sampleCounts: Record<ToolId, number> = {
+      fits: 2,
+      tables: 2,
+      parquet: 1,
+      votable: 1,
+    };
     for (const tool of TOOLS) {
       const extensions = tool.accept.split(",");
-      expect(tool.samples).toHaveLength(2);
+      expect(tool.samples).toHaveLength(sampleCounts[tool.id]);
       for (const sample of tool.samples) {
         expect(sample.id).not.toBe("");
         expect(seenIds.has(sample.id)).toBe(false);
@@ -136,6 +149,12 @@ describe("tool registry", () => {
       "./samples/asteroid_taxonomy.ecsv",
       "./samples/gaia_catalog.csv",
     ]);
+    expect(getToolById("parquet").samples.map((s) => s.fileName)).toEqual([
+      "gaia_nearby.parquet",
+    ]);
+    expect(getToolById("votable").samples.map((s) => s.fileName)).toEqual([
+      "vizier_clusters.vot",
+    ]);
   });
 
   it("derives the universal accept filter from all live tools", () => {
@@ -150,8 +169,6 @@ describe("tool registry", () => {
   });
 
   it("lists roadmap formats only as a separate muted strip", () => {
-    expect(UPCOMING_FORMATS).toEqual([
-      "Parquet", "VOTable", "GeoTIFF", "HDF5 / NetCDF",
-    ]);
+    expect(UPCOMING_FORMATS).toEqual(["GeoTIFF", "HDF5 / NetCDF"]);
   });
 });

@@ -220,6 +220,7 @@ export function renderTableView(container: HTMLElement, schema: TableSchema, sou
     tableBtn.classList.toggle("is-active", mode === "table"); plotBtn.classList.toggle("is-active", mode === "plot");
     tableBtn.setAttribute("aria-pressed", String(mode === "table")); plotBtn.setAttribute("aria-pressed", String(mode === "plot"));
     tableOnly.hidden = mode !== "table"; queryBar.element.hidden = mode !== "table";
+    exportBtn.hidden = mode !== "table"; cancelBtn.hidden = mode !== "table";
     headWrap.hidden = scroll.hidden = mode !== "table" || viewRowCount === 0;
     emptyNotice.hidden = !(mode === "table" && viewRowCount === 0); plotSlot.hidden = mode !== "plot";
     if (mode === "plot") { if (!plotMounted) { plotMounted = true; renderPlotView(plotSlot, schema, source); } return; }

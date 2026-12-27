@@ -112,7 +112,6 @@ export function openDiagnosticsModal(options: DiagnosticsModalOptions): Diagnost
     void options.copyText(formatBugReport(snapshot)).then((ok) => {
       reportFeedback.textContent = ok ? "Copied" : "Could not copy — select the report manually.";
       reportFeedback.classList.toggle("is-error", !ok);
-      if (ok) options.notify?.("Zero-data bug report copied");
     });
   });
 
@@ -152,7 +151,6 @@ export function openDiagnosticsModal(options: DiagnosticsModalOptions): Diagnost
     const link = `${window.location.origin}${window.location.pathname}${encodeViewStateHash(state)}`;
     void options.copyText(link).then((ok) => {
       setStateFeedback(ok ? "Shareable link copied." : "Could not copy the link.", !ok);
-      if (ok) options.notify?.("Shareable link copied");
     });
   });
   copyJson.addEventListener("click", () => {
@@ -160,7 +158,6 @@ export function openDiagnosticsModal(options: DiagnosticsModalOptions): Diagnost
     jsonArea.value = json;
     void options.copyText(json).then((ok) => {
       setStateFeedback(ok ? "State JSON copied." : "Could not copy the state JSON.", !ok);
-      if (ok) options.notify?.("View-state JSON copied");
     });
   });
   applyButton.addEventListener("click", () => {

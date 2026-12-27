@@ -116,11 +116,15 @@ export function createSampleChip(
 const DROP_TITLES: Record<ToolId, string> = {
   fits: "Drop a FITS file here",
   tables: "Drop an ECSV, CSV, or TSV file here",
+  parquet: "Drop a Parquet file here",
+  votable: "Drop a VOTable file here",
 };
 
 const PICK_LABELS: Record<ToolId, string> = {
   fits: "Open FITS file…",
   tables: "Open ECSV / CSV file…",
+  parquet: "Open Parquet file…",
+  votable: "Open VOTable file…",
 };
 
 export interface ToolLaunchOptions {

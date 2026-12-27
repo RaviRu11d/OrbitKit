@@ -5,7 +5,7 @@
  */
 import type { RouteFormat } from "./fileRouter";
 
-export type ToolId = "fits" | "tables";
+export type ToolId = "fits" | "tables" | "parquet" | "votable";
 /** Route formats plus TSV (tabs are routed as CSV; TSV is a tables alias). */
 export type ToolFormat = RouteFormat | "TSV";
 
@@ -66,8 +66,8 @@ export const TOOLS: readonly ToolSpec[] = [
     route: "#/tables",
     title: "CSV / ECSV Explorer",
     tagline: "Explore ECSV, CSV, and TSV tables with schema, units, paging, and plots.",
-    formats: ["ECSV", "CSV", "TSV", "PARQUET", "VOTABLE"],
-    accept: ".ecsv,.csv,.tsv,.tab,.txt,.parquet,.pq,.vot,.votable,.xml",
+    formats: ["ECSV", "CSV", "TSV"],
+    accept: ".ecsv,.csv,.tsv,.tab,.txt",
     badges: ["ECSV 1.0", "CSV / TSV", "Units & Schema", "2D Plots"],
     samples: [
       {
@@ -88,10 +88,48 @@ export const TOOLS: readonly ToolSpec[] = [
       },
     ],
   },
+  {
+    id: "parquet",
+    route: "#/parquet",
+    title: "Parquet Explorer",
+    tagline: "Read lazy Parquet footers, row groups, metadata, and typed columns on demand.",
+    formats: ["PARQUET"],
+    accept: ".parquet,.pq",
+    badges: ["PARQUET", "Snappy", "Lazy Paging", "19-digit IDs", "Plots"],
+    samples: [
+      {
+        id: "gaia-nearby",
+        label: "Gaia nearby stars (Parquet)",
+        subtitle: "30 nearby stars with 19-digit source_id values and Snappy compression",
+        fileName: "gaia_nearby.parquet",
+        url: "./samples/gaia_nearby.parquet",
+        mimeType: "application/vnd.apache.parquet",
+      },
+    ],
+  },
+  {
+    id: "votable",
+    route: "#/votable",
+    title: "VOTable Inspector",
+    tagline: "Explore multi-table VOTable catalogs with UCDs, units, COOSYS, and plots.",
+    formats: ["VOTABLE"],
+    accept: ".vot,.votable,.xml",
+    badges: ["VOTable 1.4", "Multi-Table", "UCDs & Units", "COOSYS / PARAM", "Plots"],
+    samples: [
+      {
+        id: "vizier-clusters",
+        label: "VizieR clusters (VOTable)",
+        subtitle: "Two named tables with UCDs, units, descriptions, and COOSYS",
+        fileName: "vizier_clusters.vot",
+        url: "./samples/vizier_clusters.vot",
+        mimeType: "application/xml",
+      },
+    ],
+  },
 ];
 
 export const UPCOMING_FORMATS: readonly string[] = [
-  "Parquet", "VOTable", "GeoTIFF", "HDF5 / NetCDF",
+  "GeoTIFF", "HDF5 / NetCDF",
 ];
 
 /** Union of every live tool's file-picker extensions, in declaration order. */
@@ -113,7 +151,8 @@ export function getToolForFormat(format: ToolFormat): ToolSpec | null {
 export function parseHashRoute(hash: string): HashRoute {
   const path = hash.split("?", 1)[0] ?? "";
   const normalized = path.trim().toLowerCase().replace(/\/+$/, "");
-  if (normalized === "#/fits") return { kind: "tool", toolId: "fits" };
-  if (normalized === "#/tables") return { kind: "tool", toolId: "tables" };
-  return { kind: "dashboard" };
+  const match = TOOLS.find((tool) => tool.route === normalized);
+  return match === undefined
+    ? { kind: "dashboard" }
+    : { kind: "tool", toolId: match.id };
 }

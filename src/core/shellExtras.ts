@@ -10,7 +10,7 @@ import { closeDiagnosticsModal, openDiagnosticsModal } from "../viewers/diagnost
 import { createDiagnosticSnapshot, type DiagnosticSnapshot } from "../utils/diagnosticsReport";
 import {
   decodeViewStateHash, encodeViewStateHash,
-  type OrbitKitViewState, type ViewTheme,
+  type OrbitKitViewState, type ViewRoute, type ViewTheme,
 } from "../utils/viewState";
 
 export interface ShellExtrasOptions {
@@ -27,6 +27,8 @@ export interface ShellExtras {
 const SAMPLE_LABELS: Record<string, string> = {
   starfield: "Try Star field (FITS)", "kepler-lightcurve": "Try Light curve (FITS)",
   "asteroid-taxonomy": "Try Asteroid taxonomy (ECSV)", "gaia-catalog": "Try Gaia catalog (CSV)",
+  "gaia-nearby": "Try Gaia nearby stars (Parquet)",
+  "vizier-clusters": "Try VizieR clusters (VOTable)",
 };
 
 function getCurrentTheme(): ViewTheme {
@@ -80,10 +82,11 @@ export function createShellExtras(options: ShellExtrasOptions): ShellExtras {
     if (getCurrentTheme() !== theme) options.themeToggle.click();
   }
 
-  function currentRoute(): "#/" | "#/fits" | "#/tables" {
+  function currentRoute(): ViewRoute {
     const parsed = parseHashRoute(window.location.hash);
     if (parsed.kind === "dashboard") return "#/";
-    return parsed.toolId === "fits" ? "#/fits" : "#/tables";
+    const route = `#/${parsed.toolId}` as ViewRoute;
+    return decodeViewStateHash(route).route;
   }
 
   function currentViewState(): OrbitKitViewState {
@@ -150,6 +153,8 @@ export function createShellExtras(options: ShellExtrasOptions): ShellExtras {
       { id: "nav-dashboard", label: "Go to Dashboard", category: "Navigation", keywords: "home start", run: () => options.navigate("#/") },
       { id: "nav-fits", label: "Open FITS Inspector", category: "Navigation", keywords: "fits image spectrum cube wcs", run: () => options.navigate("#/fits") },
       { id: "nav-tables", label: "Open CSV / ECSV Explorer", category: "Navigation", keywords: "ecsv csv tsv table", run: () => options.navigate("#/tables") },
+      { id: "nav-parquet", label: "Open Parquet Explorer", category: "Navigation", keywords: "parquet pq snappy columnar", run: () => options.navigate("#/parquet") },
+      { id: "nav-votable", label: "Open VOTable Inspector", category: "Navigation", keywords: "votable vot xml vizier catalog", run: () => options.navigate("#/votable") },
       { id: "open-local", label: "Open local file…", category: "Open / Samples", keywords: "browse picker upload drop", run: () => options.openPicker(null) },
     ];
     for (const tool of TOOLS) {

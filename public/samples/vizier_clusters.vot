@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3">
+  <INFO name="QUERY_STATUS" value="OK">Synthetic VizieR-style cluster sample bundled with OrbitKit.</INFO>
+  <RESOURCE name="VizieR Cluster Sample" ID="Rclusters">
+    <DESCRIPTION>Two named tables describing nearby open and globular clusters and their member stars.</DESCRIPTION>
+    <INFO name="SAMPLE_ORIGIN" value="OrbitKit offline sample" />
+    <PARAM name="release" datatype="char" arraysize="*" value="DR3-like" ucd="meta.version">
+      <DESCRIPTION>Catalog release identifier.</DESCRIPTION>
+    </PARAM>
+    <PARAM name="epoch" datatype="double" value="2016.0" unit="yr" ucd="time.epoch">
+      <DESCRIPTION>Reference epoch of the astrometry.</DESCRIPTION>
+    </PARAM>
+    <COOSYS ID="ICRS" system="ICRS" equinox="J2000" epoch="J2016.0" />
+    <TABLE name="clusters" ID="Tclusters">
+      <DESCRIPTION>Cluster catalog with positions, distances, integrated photometry, and member counts.</DESCRIPTION>
+      <FIELD name="cluster" ID="Fcluster" datatype="char" arraysize="*" ucd="meta.id;src">
+        <DESCRIPTION>Cluster name.</DESCRIPTION>
+      </FIELD>
+      <FIELD name="ra" ID="Fra" datatype="double" unit="deg" ucd="pos.eq.ra;meta.main">
+        <DESCRIPTION>Right ascension (ICRS).</DESCRIPTION>
+      </FIELD>
+      <FIELD name="dec" ID="Fdec" datatype="double" unit="deg" ucd="pos.eq.dec;meta.main">
+        <DESCRIPTION>Declination (ICRS).</DESCRIPTION>
+      </FIELD>
+      <FIELD name="parallax" ID="Fplx" datatype="double" unit="mas" ucd="pos.parallax">
+        <DESCRIPTION>Cluster parallax.</DESCRIPTION>
+      </FIELD>
+      <FIELD name="phot_g_mean_mag" ID="Fgmag" datatype="double" unit="mag" ucd="phot.mag;em.opt">
+        <DESCRIPTION>Integrated Gaia G-band magnitude.</DESCRIPTION>
+      </FIELD>
+      <FIELD name="bp_rp" ID="Fbprp" datatype="double" unit="mag" ucd="phot.color;em.opt.B;em.opt.R">
+        <DESCRIPTION>Integrated BP minus RP colour.</DESCRIPTION>
+      </FIELD>
+      <FIELD name="members" ID="Fmembers" datatype="int" unit="" ucd="meta.number">
+        <DESCRIPTION>Number of catalogued member stars.</DESCRIPTION>
+      </FIELD>
+      <DATA>
+        <TABLEDATA>
+          <TR><TD>NGC 104</TD><TD>6.02375</TD><TD>-72.08144</TD><TD>0.219</TD><TD>4.09</TD><TD>1.02</TD><TD>18</TD></TR>
+          <TR><TD>NGC 5139</TD><TD>201.69667</TD><TD>-47.47944</TD><TD>0.187</TD><TD>3.90</TD><TD>1.18</TD><TD>21</TD></TR>
+          <TR><TD>Hyades</TD><TD>66.75300</TD><TD>15.86700</TD><TD>21.50</TD><TD>0.98</TD><TD>0.86</TD><TD>14</TD></TR>
+          <TR><TD>Pleiades</TD><TD>56.75000</TD><TD>24.11667</TD><TD>7.37</TD><TD>1.64</TD><TD>0.58</TD><TD>16</TD></TR>
+          <TR><TD>Praesepe</TD><TD>130.10000</TD><TD>19.66667</TD><TD>5.40</TD><TD>3.09</TD><TD>1.21</TD><TD>12</TD></TR>
+          <TR><TD>NGC 6397</TD><TD>265.17500</TD><TD>-53.67444</TD><TD>0.119</TD><TD>5.78</TD><TD>1.34</TD><TD>11</TD></TR>
+          <TR><TD>Omega Cen</TD><TD>201.69167</TD><TD>-47.47694</TD><TD>0.143</TD><TD>3.68</TD><TD>1.42</TD><TD>19</TD></TR>
+          <TR><TD>M 67</TD><TD>132.82500</TD><TD>11.81667</TD><TD>1.13</TD><TD>6.07</TD><TD>1.05</TD><TD>10</TD></TR>
+          <TR><TD>IC 2391</TD><TD>130.10000</TD><TD>-53.03333</TD><TD>6.72</TD><TD>2.91</TD><TD>0.62</TD><TD>9</TD></TR>
+          <TR><TD>NGC 2516</TD><TD>119.68333</TD><TD>-60.88333</TD><TD>2.46</TD><TD>3.80</TD><TD>0.72</TD><TD>13</TD></TR>
+        </TABLEDATA>
+      </DATA>
+    </TABLE>
+    <TABLE name="members" ID="Tmembers">
+      <DESCRIPTION>Member stars with astrometry, proper motions, and optical photometry.</DESCRIPTION>
+      <FIELD name="source_id" ID="Fsid" datatype="long" ucd="meta.id;meta.main">
+        <DESCRIPTION>Member catalog identifier.</DESCRIPTION>
+      </FIELD>
+      <FIELD name="cluster" ID="Fmcluster" datatype="char" arraysize="*" ucd="meta.id.parent">
+        <DESCRIPTION>Parent cluster name.</DESCRIPTION>
+      </FIELD>
+      <FIELD name="ra" ID="Fmra" datatype="double" unit="deg" ucd="pos.eq.ra">
+        <DESCRIPTION>Right ascension (ICRS).</DESCRIPTION>
+      </FIELD>
+      <FIELD name="dec" ID="Fmdec" datatype="double" unit="deg" ucd="pos.eq.dec">
+        <DESCRIPTION>Declination (ICRS).</DESCRIPTION>
+      </FIELD>
+      <FIELD name="parallax" ID="Fmplx" datatype="double" unit="mas" ucd="pos.parallax">
+        <DESCRIPTION>Stellar parallax.</DESCRIPTION>
+      </FIELD>
+      <FIELD name="pmra" ID="Fpmra" datatype="double" unit="mas/yr" ucd="pos.pm;pos.eq.ra">
+        <DESCRIPTION>Proper motion in right ascension.</DESCRIPTION>
+      </FIELD>
+      <FIELD name="pmdec" ID="Fpmdec" datatype="double" unit="mas/yr" ucd="pos.pm;pos.eq.dec">
+        <DESCRIPTION>Proper motion in declination.</DESCRIPTION>
+      </FIELD>
+      <FIELD name="phot_g_mean_mag" ID="Fmgmag" datatype="double" unit="mag" ucd="phot.mag;em.opt">
+        <DESCRIPTION>Gaia G-band magnitude.</DESCRIPTION>
+      </FIELD>
+      <FIELD name="bp_rp" ID="Fmbprp" datatype="double" unit="mag" ucd="phot.color;em.opt.B;em.opt.R">
+        <DESCRIPTION>BP minus RP colour.</DESCRIPTION>
+      </FIELD>
+      <DATA>
+        <TABLEDATA>
+          <TR><TD>4101000000000000001</TD><TD>NGC 104</TD><TD>6.02195</TD><TD>-72.08072</TD><TD>0.221</TD><TD>5.12</TD><TD>-2.31</TD><TD>13.42</TD><TD>1.04</TD></TR>
+          <TR><TD>4101000000000000002</TD><TD>NGC 104</TD><TD>6.02530</TD><TD>-72.08195</TD><TD>0.216</TD><TD>4.88</TD><TD>-2.05</TD><TD>14.05</TD><TD>0.98</TD></TR>
+          <TR><TD>4101000000000000003</TD><TD>NGC 5139</TD><TD>201.69802</TD><TD>-47.48010</TD><TD>0.184</TD><TD>-3.24</TD><TD>-6.71</TD><TD>12.88</TD><TD>1.15</TD></TR>
+          <TR><TD>4101000000000000004</TD><TD>Hyades</TD><TD>66.75120</TD><TD>15.86540</TD><TD>21.62</TD><TD>104.2</TD><TD>-31.5</TD><TD>9.34</TD><TD>0.89</TD></TR>
+          <TR><TD>4101000000000000005</TD><TD>Hyades</TD><TD>66.75780</TD><TD>15.87020</TD><TD>21.41</TD><TD>98.7</TD><TD>-28.4</TD><TD>10.12</TD><TD>0.92</TD></TR>
+          <TR><TD>4101000000000000006</TD><TD>Pleiades</TD><TD>56.74860</TD><TD>24.11420</TD><TD>7.42</TD><TD>19.8</TD><TD>-45.2</TD><TD>8.71</TD><TD>0.55</TD></TR>
+          <TR><TD>4101000000000000007</TD><TD>Pleiades</TD><TD>56.75290</TD><TD>24.11980</TD><TD>7.31</TD><TD>20.4</TD><TD>-44.8</TD><TD>9.55</TD><TD>0.62</TD></TR>
+          <TR><TD>4101000000000000008</TD><TD>Praesepe</TD><TD>130.09810</TD><TD>19.66450</TD><TD>5.38</TD><TD>-36.1</TD><TD>-12.9</TD><TD>10.47</TD><TD>1.22</TD></TR>
+          <TR><TD>4101000000000000009</TD><TD>NGC 6397</TD><TD>265.17710</TD><TD>-53.67320</TD><TD>0.122</TD><TD>3.31</TD><TD>-17.6</TD><TD>14.86</TD><TD>1.33</TD></TR>
+          <TR><TD>4101000000000000010</TD><TD>Omega Cen</TD><TD>201.69340</TD><TD>-47.47830</TD><TD>0.146</TD><TD>-3.19</TD><TD>-6.82</TD><TD>12.21</TD><TD>1.40</TD></TR>
+          <TR><TD>4101000000000000011</TD><TD>M 67</TD><TD>132.82370</TD><TD>11.81490</TD><TD>1.15</TD><TD>-10.9</TD><TD>-2.8</TD><TD>11.73</TD><TD>1.06</TD></TR>
+          <TR><TD>4101000000000000012</TD><TD>NGC 2516</TD><TD>119.68520</TD><TD>-60.88170</TD><TD>2.48</TD><TD>-4.7</TD><TD>10.3</TD><TD>9.88</TD><TD>0.74</TD></TR>
+        </TABLEDATA>
+      </DATA>
+    </TABLE>
+  </RESOURCE>
+</VOTABLE>

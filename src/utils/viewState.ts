@@ -6,7 +6,7 @@
 import { parseHashRoute } from "../core/toolRegistry";
 
 export const VIEW_STATE_VERSION = 1 as const;
-export type ViewRoute = "#/" | "#/fits" | "#/tables";
+export type ViewRoute = "#/" | "#/fits" | "#/tables" | "#/parquet" | "#/votable";
 export type ViewTheme = "dark" | "light";
 
 export interface OrbitKitViewState {
@@ -25,7 +25,9 @@ export type ParseViewStateResult =
   | { ok: true; state: OrbitKitViewState }
   | { ok: false; error: string };
 
-export const VIEW_ROUTES: readonly ViewRoute[] = ["#/", "#/fits", "#/tables"];
+export const VIEW_ROUTES: readonly ViewRoute[] = [
+  "#/", "#/fits", "#/tables", "#/parquet", "#/votable",
+];
 export const VIEW_THEMES: readonly ViewTheme[] = ["dark", "light"];
 export const DEFAULT_VIEW_STATE: OrbitKitViewState = {
   version: VIEW_STATE_VERSION,
@@ -46,7 +48,8 @@ function isViewTheme(value: unknown): value is ViewTheme {
 function routeFromHash(hash: string): ViewRoute {
   const route = parseHashRoute(hash);
   if (route.kind === "dashboard") return "#/";
-  return route.toolId === "fits" ? "#/fits" : "#/tables";
+  const candidate = `#/${route.toolId}`;
+  return isViewRoute(candidate) ? candidate : "#/";
 }
 
 function decodeQueryPart(value: string): string {
@@ -128,7 +131,10 @@ export function parseViewStateJson(raw: string): ParseViewStateResult {
     return { ok: false, error: "View state version must be 1." };
   }
   if (!isViewRoute(record.route)) {
-    return { ok: false, error: 'Route must be "#/", "#/fits", or "#/tables".' };
+    return {
+      ok: false,
+      error: 'Route must be "#/", "#/fits", "#/tables", "#/parquet", or "#/votable".',
+    };
   }
   if (!isViewTheme(record.theme)) {
     return { ok: false, error: 'Theme must be "dark" or "light".' };

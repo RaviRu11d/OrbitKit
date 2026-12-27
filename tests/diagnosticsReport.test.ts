@@ -156,24 +156,78 @@ describe("troubleshooting hints", () => {
   it("matches unsupported formats from format, extension, or reason", () => {
     for (const snapshot of [
       baseSnapshot({ extension: ".h5", format: "HDF5", errorMessage: "" }),
-      baseSnapshot({ extension: ".parquet", format: "UNKNOWN", errorMessage: "" }),
       baseSnapshot({ extension: ".tif", format: "GEOTIFF", errorMessage: "" }),
-      baseSnapshot({ extension: ".xml", format: "VOTABLE", errorMessage: "" }),
       baseSnapshot({
         format: "UNKNOWN",
         errorMessage: "unsupported file format",
       }),
     ]) {
-      expect(getTroubleshootingHints(snapshot).join(" ")).toMatch(/not supported yet/);
+      const hints = getTroubleshootingHints(snapshot).join(" ");
+      expect(hints).toMatch(/not supported yet/);
+      expect(hints).toMatch(/Parquet, or VOTable/);
     }
   });
 
-  it("matches truncated/corrupt files", () => {
+  it("matches Parquet footer, magic, and truncation errors", () => {
+    for (const error of [
+      'Not a Parquet file: missing "PAR1" magic bytes at the start of the file.',
+      'Truncated or corrupt Parquet file: footer does not end with "PAR1".',
+      "Truncated Parquet file: metadata length is out of bounds.",
+      "Corrupt Parquet metadata: could not read footer",
+    ]) {
+      const snapshot = baseSnapshot({
+        extension: ".parquet",
+        format: "PARQUET",
+        errorMessage: error,
+      });
+      const hints = getTroubleshootingHints(snapshot).join(" ");
+      expect(hints, error).toMatch(/truncated or corrupt/);
+      expect(hints, error).not.toMatch(/not supported yet/);
+    }
+    const magicOnly = baseSnapshot({
+      extension: ".pq",
+      format: "UNKNOWN",
+      errorMessage: "missing PAR1 header magic",
+    });
+    expect(getTroubleshootingHints(magicOnly).join(" ")).toMatch(/truncated or corrupt/);
+  });
+
+  it("matches VOTable XML, tag, parse, FITS, and gzip errors by format/extension", () => {
+    for (const snapshot of [
+      baseSnapshot({
+        extension: ".vot",
+        format: "VOTABLE",
+        errorMessage: "XML parse error: mismatched closing tag </RESOURCE>",
+      }),
+      baseSnapshot({
+        extension: ".xml",
+        format: "VOTABLE",
+        errorMessage: "Unexpected end of XML input while parsing root element",
+      }),
+      baseSnapshot({
+        extension: ".votable",
+        format: "VOTABLE",
+        errorMessage: 'Table "stars": VOTable <FITS> data is not supported.',
+      }),
+      baseSnapshot({
+        extension: ".vot",
+        format: "UNKNOWN",
+        errorMessage: "Failed to decompress gzip stream: invalid gzip header",
+      }),
+    ]) {
+      const hints = getTroubleshootingHints(snapshot).join(" ");
+      expect(hints, snapshot.errorMessage).toMatch(/truncated or corrupt/);
+      expect(hints, snapshot.errorMessage).not.toMatch(/not supported yet/);
+    }
+  });
+
+  it("matches truncated/corrupt files including out-of-bounds reads", () => {
     for (const error of [
       "FITS image data is truncated",
       "Unexpected end of gzip stream",
       "FITS table is corrupt",
       "Invalid ECSV header YAML",
+      "Range start is out of bounds",
     ]) {
       const hints = getTroubleshootingHints(baseSnapshot({ errorMessage: error })).join(" ");
       expect(hints, error).toMatch(/truncated or corrupt/);

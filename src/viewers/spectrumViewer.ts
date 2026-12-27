@@ -13,11 +13,11 @@ import {
 import {
   computePlotRect,
   drawPlot,
-  exportPlotPng,
   readPlotPalette,
   type PlotMode,
   type PlotPalette,
 } from "./plotRenderer";
+import { exportPlotPng } from "./plotExport";
 
 const IDLE_READOUT = "X —  Y —";
 type DragState = { id: number; x: number; y: number };

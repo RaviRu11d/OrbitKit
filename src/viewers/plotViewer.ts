@@ -3,25 +3,23 @@ import { formatCellValue } from "../utils/tableFormat";
 import { computePlotRect, type HoverHit, type PlotRect } from "../utils/plotMath";
 import { canvasToDataScaled, findNearestPointScaled, panPlotBoundsScaled, zoomPlotBoundsScaled } from "../utils/plotViewport";
 import type { AxisScale } from "../utils/plotScale";
-import { drawPlot, exportPlotPng, readPlotPalette, type PlotMode, type PlotPalette } from "./plotRenderer";
-import { buildPlotExportFilename, exportPlotSvg } from "./plotExport";
+import { drawPlot, readPlotPalette, type PlotMode, type PlotPalette } from "./plotRenderer";
+import { buildPlotExportFilename, exportPlotPng, exportPlotSvg } from "./plotExport";
 import { createPlotToolbar } from "./plotToolbar";
 import { PlotDataController } from "./plotData";
-
+import { createPlotTooltip } from "./plotTooltip";
 const EMPTY = new Float64Array(0), IDLE_READOUT = "X —  Y —";
 type DragState = { id: number; x: number; y: number };
 const columnLabel = (c: TableColumnMeta): string => c.unit !== "" ? `${c.name} (${c.unit})` : c.name;
 const axisLabel = (c: TableColumnMeta): string => c.unit !== "" ? `${c.name} [${c.unit}]` : c.name;
 const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error);
-
 /** Render the interactive Canvas 2D plot viewer for a table. */
 export function renderPlotView(container: HTMLElement, schema: TableSchema, source: TableDataSource): void {
   container.textContent = "";
   const columns = schema.columns.filter((column) => column.plottable);
   if (columns.length < 2) {
     const notice = document.createElement("p");
-    notice.className = "table-placeholder";
-    notice.textContent = "Plot needs at least two plottable numeric columns.";
+    notice.className = "table-placeholder"; notice.textContent = "Plot needs at least two plottable numeric columns.";
     container.appendChild(notice); return;
   }
   let xCol = columns[0], yCol = columns[1];
@@ -38,6 +36,7 @@ export function renderPlotView(container: HTMLElement, schema: TableSchema, sour
   overlay.className = "plot-overlay"; overlay.hidden = true;
   readout.className = "plot-readout"; readout.textContent = IDLE_READOUT;
   viewport.append(canvas, overlay);
+  const tooltip = createPlotTooltip(viewport);
   const toolbar = createPlotToolbar({
     columns, onX: onXChange, onY: onYChange, onMode: onModeChange, onErr: onErrChange,
     onXScale: onXScale, onYScale: onYScale, onBins: onBins,
@@ -53,7 +52,6 @@ export function renderPlotView(container: HTMLElement, schema: TableSchema, sour
   });
   let resizeObserver: ResizeObserver | null = null, themeObserver: MutationObserver | null = null;
   const findColumn = (index: number): TableColumnMeta | undefined => columns.find((c) => c.index === index);
-
   function cleanupObservers(): void { resizeObserver?.disconnect(); themeObserver?.disconnect(); resizeObserver = null; themeObserver = null; }
   function attached(): boolean {
     if (root.isConnected) return true;
@@ -78,11 +76,19 @@ export function renderPlotView(container: HTMLElement, schema: TableSchema, sour
     } else if (hover !== null) text = `X ${formatCellValue(hover.x)}  Y ${formatCellValue(hover.y)}  (row #${hover.index + 1})`;
     if (readout.textContent !== text) readout.textContent = text;
   }
+  function tooltipText(): string {
+    if (mode === "histogram") {
+      const bin = hoverBin >= 0 ? data.state.bins[hoverBin] : undefined;
+      return bin === undefined ? "" : `[${formatCellValue(bin.start)}, ${formatCellValue(bin.end)})\nCount: ${bin.count.toLocaleString()}`;
+    }
+    if (hover === null) return "";
+    return `${axisLabel(xCol)}: ${formatCellValue(hover.x)}\n${axisLabel(yCol)}: ${formatCellValue(hover.y)}\nRow #${hover.index + 1}`;
+  }
   function emptyMessage(): string {
     const s = data.state;
     if (mode === "histogram") return "No finite values in selected column.";
-    if (s.skippedLog > 0 && s.finiteCount === 0) return "No positive values remain for log scale.";
-    return "No finite data points in selected columns.";
+    return s.skippedLog > 0 && s.finiteCount === 0 ? "No positive values remain for log scale."
+      : "No finite data points in selected columns.";
   }
   function updateControls(): void {
     const s = data.state;
@@ -117,8 +123,8 @@ export function renderPlotView(container: HTMLElement, schema: TableSchema, sour
     plotRect = drawPlot(ctx, viewW, viewH, {
       xs: s.xs ?? EMPTY, ys: s.ys ?? EMPTY, bounds: s.bounds,
       xLabel: histogram ? columnLabel(xCol) : axisLabel(xCol), yLabel: histogram ? "Count" : axisLabel(yCol),
-      mode, palette, hover: histogram ? null : hover, xScale, yScale,
-      errs: histogram ? null : s.errs, bins: s.bins, emptyMessage: emptyMessage(),
+      mode, palette, hover: histogram ? null : hover, hoverBin: histogram ? hoverBin : undefined,
+      xScale, yScale, errs: histogram ? null : s.errs, bins: s.bins, emptyMessage: emptyMessage(),
     });
   }
   function resize(): void {
@@ -133,25 +139,24 @@ export function renderPlotView(container: HTMLElement, schema: TableSchema, sour
   }
   function handleDataChange(): void {
     if (!attached()) return;
-    hover = null; hoverBin = -1; updateReadout();
+    tooltip.hide(); hover = null; hoverBin = -1; updateReadout();
     syncOverlay(); updateControls(); draw();
   }
   function onXChange(index: number): void {
     const next = findColumn(index);
     if (next === undefined || next.index === xCol.index) return;
-    xCol = next; xScale = "linear";
-    clearTransientError(); syncConfig(); data.load();
+    xCol = next; xScale = "linear"; clearTransientError(); syncConfig(); data.load();
   }
   function onYChange(index: number): void {
     const next = findColumn(index);
     if (next === undefined || next.index === yCol.index) return;
-    yCol = next; yScale = "linear";
-    clearTransientError(); syncConfig(); data.load();
+    yCol = next; yScale = "linear"; clearTransientError(); syncConfig(); data.load();
   }
   function onModeChange(next: PlotMode): void {
     if (next === mode) return;
     const wasHistogram = mode === "histogram";
     mode = next; drag = null; viewport.classList.remove("is-dragging");
+    tooltip.hide(); hover = null; hoverBin = -1; updateReadout();
     if (mode === "histogram") xScale = "linear";
     clearTransientError(); syncConfig();
     if (mode === "histogram" || wasHistogram || data.state.xs === null || data.state.ys === null) data.load();
@@ -183,7 +188,7 @@ export function renderPlotView(container: HTMLElement, schema: TableSchema, sour
   function resetView(): void {
     if (data.state.initialBounds === null) return;
     data.state.bounds = { ...data.state.initialBounds };
-    hover = null; hoverBin = -1; updateReadout(); draw();
+    tooltip.hide(); hover = null; hoverBin = -1; updateReadout(); draw();
   }
   function eventPos(event: { clientX: number; clientY: number }): { px: number; py: number } {
     const box = canvas.getBoundingClientRect();
@@ -191,10 +196,8 @@ export function renderPlotView(container: HTMLElement, schema: TableSchema, sour
   }
   function exportLabels(): { histogram: boolean; xLabel: string; yLabel: string; yName: string } {
     const histogram = mode === "histogram";
-    return {
-      histogram, xLabel: histogram ? columnLabel(xCol) : axisLabel(xCol),
-      yLabel: histogram ? "Count" : axisLabel(yCol), yName: histogram ? "histogram" : yCol.name,
-    };
+    return { histogram, xLabel: histogram ? columnLabel(xCol) : axisLabel(xCol),
+      yLabel: histogram ? "Count" : axisLabel(yCol), yName: histogram ? "histogram" : yCol.name };
   }
   async function exportCurrentPng(): Promise<void> {
     const s = data.state;
@@ -207,11 +210,8 @@ export function renderPlotView(container: HTMLElement, schema: TableSchema, sour
         mode, xScale, yScale, errs: histogram ? null : s.errs, bins: s.bins,
         xName: xCol.name, yName, label: source.label,
       });
-    } catch (error) {
-      if (attached()) { exportError = `PNG export failed: ${messageOf(error)}`; syncOverlay(); }
-    } finally {
-      exporting = false; if (attached()) updateControls();
-    }
+    } catch (error) { if (attached()) { exportError = `PNG export failed: ${messageOf(error)}`; syncOverlay(); } }
+    finally { exporting = false; if (attached()) updateControls(); }
   }
   function exportCurrentSvg(): void {
     const s = data.state;
@@ -219,8 +219,7 @@ export function renderPlotView(container: HTMLElement, schema: TableSchema, sour
     exportError = null;
     const { histogram, xLabel, yLabel, yName } = exportLabels();
     const title = source.label !== undefined && source.label !== ""
-      ? `${source.label} — ${histogram ? `${xLabel} histogram` : `${yLabel} vs ${xLabel}`}`
-      : histogram ? `${xLabel} histogram` : `${yLabel} vs ${xLabel}`;
+      ? `${source.label} — ${histogram ? `${xLabel} histogram` : `${yLabel} vs ${xLabel}`}` : histogram ? `${xLabel} histogram` : `${yLabel} vs ${xLabel}`;
     try {
       exportPlotSvg({
         mode, bounds: s.bounds, xLabel, yLabel, xScale, yScale,
@@ -230,33 +229,30 @@ export function renderPlotView(container: HTMLElement, schema: TableSchema, sour
     if (attached()) { syncOverlay(); updateControls(); }
   }
   function clearHover(): void {
+    tooltip.hide();
     if (hover === null && hoverBin < 0) return;
-    const hadScatterHover = hover !== null;
-    hover = null; hoverBin = -1; updateReadout();
-    if (hadScatterHover) draw();
+    const redraw = hover !== null || hoverBin >= 0;
+    hover = null; hoverBin = -1; updateReadout(); if (redraw) draw();
   }
   viewport.addEventListener("wheel", (event) => {
     event.preventDefault();
-    const s = data.state;
-    if (s.bounds === null || s.initialBounds === null) return;
+    const s = data.state; if (s.bounds === null || s.initialBounds === null) return;
     const { px, py } = eventPos(event), anchor = canvasToDataScaled(px, py, s.bounds, plotRect, xScale, yScale);
     const delta = Math.max(-300, Math.min(300, event.deltaY));
     s.bounds = zoomPlotBoundsScaled(s.bounds, 1.0015 ** -delta, anchor.x, anchor.y, s.initialBounds, xScale, yScale);
-    hover = null; hoverBin = -1; updateReadout(); draw();
+    tooltip.hide(); hover = null; hoverBin = -1; updateReadout(); draw();
   }, { passive: false });
   viewport.addEventListener("pointerdown", (event) => {
     if (event.button !== 0 || data.state.bounds === null) return;
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
     viewport.classList.add("is-dragging");
     if (typeof viewport.setPointerCapture === "function") viewport.setPointerCapture(event.pointerId);
-    hover = null; hoverBin = -1; updateReadout(); draw();
+    tooltip.hide(); hover = null; hoverBin = -1; updateReadout(); draw();
   });
   function endDrag(event: PointerEvent): void {
     if (drag === null || event.pointerId !== drag.id) return;
     drag = null; viewport.classList.remove("is-dragging");
-    if (typeof viewport.hasPointerCapture === "function" && viewport.hasPointerCapture(event.pointerId)) {
-      viewport.releasePointerCapture(event.pointerId);
-    }
+    if (typeof viewport.hasPointerCapture === "function" && viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId);
   }
   viewport.addEventListener("pointerup", endDrag);
   viewport.addEventListener("pointercancel", endDrag);
@@ -264,7 +260,7 @@ export function renderPlotView(container: HTMLElement, schema: TableSchema, sour
     const s = data.state;
     if (drag !== null && event.pointerId === drag.id) {
       const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
-      drag.x = event.clientX; drag.y = event.clientY;
+      drag.x = event.clientX; drag.y = event.clientY; tooltip.hide();
       if (s.bounds !== null) { s.bounds = panPlotBoundsScaled(s.bounds, dx, dy, plotRect, xScale, yScale); draw(); }
       return;
     }
@@ -276,14 +272,17 @@ export function renderPlotView(container: HTMLElement, schema: TableSchema, sour
       const x = canvasToDataScaled(px, py, s.bounds, plotRect, xScale, yScale).x;
       const index = s.bins.findIndex((bin, i) => x >= bin.start && (x < bin.end || (i === s.bins.length - 1 && x <= bin.end)));
       if (index < 0) { clearHover(); return; }
-      if (index !== hoverBin) { hoverBin = index; updateReadout(); }
+      if (index !== hoverBin) { hoverBin = index; updateReadout(); draw(); }
+      tooltip.show(tooltipText(), px, py);
       return;
     }
     if (s.xs === null || s.ys === null) return;
     const hit = findNearestPointScaled(s.xs, s.ys, s.bounds, plotRect, px, py, xScale, yScale);
     if (hit === null) { clearHover(); return; }
-    if (hover !== null && hover.index === hit.index && hover.px === hit.px && hover.py === hit.py) return;
-    hover = hit; updateReadout(); draw();
+    const changed = hover === null || hover.index !== hit.index || hover.px !== hit.px || hover.py !== hit.py;
+    hover = hit;
+    if (changed) { updateReadout(); draw(); }
+    tooltip.show(tooltipText(), px, py);
   });
   viewport.addEventListener("pointerleave", () => { if (drag === null) clearHover(); });
   viewport.addEventListener("dblclick", resetView);

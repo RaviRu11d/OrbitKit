@@ -11,7 +11,9 @@ import {
   type ViewTheme,
 } from "../src/utils/viewState";
 
-const ROUTES: readonly ViewRoute[] = ["#/", "#/fits", "#/tables"];
+const ROUTES: readonly ViewRoute[] = [
+  "#/", "#/fits", "#/tables", "#/parquet", "#/votable",
+];
 const THEMES: readonly ViewTheme[] = ["dark", "light"];
 
 describe("view-state hash encoding", () => {
@@ -24,6 +26,12 @@ describe("view-state hash encoding", () => {
     );
     expect(encodeViewStateHash({ version: 1, route: "#/tables", theme: "dark" })).toBe(
       "#/tables?theme=dark",
+    );
+    expect(encodeViewStateHash({ version: 1, route: "#/parquet", theme: "light" })).toBe(
+      "#/parquet?theme=light",
+    );
+    expect(encodeViewStateHash({ version: 1, route: "#/votable", theme: "dark" })).toBe(
+      "#/votable?theme=dark",
     );
   });
 
@@ -41,6 +49,11 @@ describe("view-state hash encoding", () => {
     expect(decodeViewStateHash("#/")).toEqual({ route: "#/" });
     expect(decodeViewStateHash("#/fits")).toEqual({ route: "#/fits" });
     expect(decodeViewStateHash("#/tables/")).toEqual({ route: "#/tables" });
+    expect(decodeViewStateHash("#/parquet/")).toEqual({ route: "#/parquet" });
+    expect(decodeViewStateHash("#/votable?theme=light")).toEqual({
+      route: "#/votable",
+      theme: "light",
+    });
     expect(decodeViewStateHash("#/fits?theme=dark")).toEqual({
       route: "#/fits",
       theme: "dark",
@@ -93,6 +106,13 @@ describe("view-state JSON serialize/parse", () => {
     const json = serializeViewStateJson(state);
     expect(JSON.parse(json)).toEqual({ version: 1, route: "#/tables", theme: "light" });
     expect(parseViewStateJson(json)).toEqual({ ok: true, state });
+  });
+
+  it("accepts the Parquet and VOTable tool routes", () => {
+    for (const route of ["#/parquet", "#/votable"] as const) {
+      const state: OrbitKitViewState = { version: 1, route, theme: "dark" };
+      expect(parseViewStateJson(serializeViewStateJson(state))).toEqual({ ok: true, state });
+    }
   });
 
   it("accepts whitespace around valid JSON", () => {

@@ -11,7 +11,6 @@ import {
 } from "../utils/plotScale";
 import { projectBounds } from "../utils/plotViewport";
 import type { HistogramBin } from "../utils/tableStats";
-import { buildPlotExportFilename } from "./plotExport";
 
 export { computePlotRect };
 export type PlotMode = "scatter" | "line" | "histogram";
@@ -22,12 +21,7 @@ export interface PlotDrawState {
   xs: ArrayLike<number>; ys: ArrayLike<number>; bounds: PlotBounds | null;
   xLabel: string; yLabel: string; mode: PlotMode; palette: PlotPalette; hover: HoverHit | null; title?: string;
   xScale?: AxisScale; yScale?: AxisScale; errs?: ArrayLike<number> | null;
-  bins?: ReadonlyArray<HistogramBin>; emptyMessage?: string;
-}
-export interface PlotExportOptions {
-  xs: ArrayLike<number>; ys: ArrayLike<number>; bounds: PlotBounds | null; xLabel: string; yLabel: string; mode: PlotMode;
-  xScale?: AxisScale; yScale?: AxisScale; errs?: ArrayLike<number> | null; bins?: ReadonlyArray<HistogramBin>;
-  label?: string; xName?: string; yName?: string;
+  bins?: ReadonlyArray<HistogramBin>; emptyMessage?: string; hoverBin?: number;
 }
 export const LIGHT_EXPORT_PALETTE: PlotPalette = {
   bg: "#ffffff", plotBg: "#ffffff", grid: "#e5e7eb", axis: "#4b5563", text: "#1c1e21", textMuted: "#6b7280", series: "#2563eb", crosshair: "#6b7280",
@@ -35,8 +29,6 @@ export const LIGHT_EXPORT_PALETTE: PlotPalette = {
 const TICK_FONT = "11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
 const LABEL_FONT = "12px system-ui, sans-serif";
 const EMPTY_MESSAGE = "No finite data points in selected columns.";
-const EXPORT_WIDTH = 1200;
-const EXPORT_HEIGHT = 750;
 
 function cssVar(style: CSSStyleDeclaration, name: string, fallback: string): string {
   const value = style.getPropertyValue(name).trim();
@@ -180,26 +172,45 @@ function drawSeries(
   }
   ctx.restore();
 }
+interface HistogramBar { x: number; y: number; w: number; h: number; }
+function histogramBar(
+  bin: HistogramBin, bounds: PlotBounds, rect: PlotRect, xScale: AxisScale, yScale: AxisScale,
+): HistogramBar | null {
+  if (!Number.isFinite(bin.start) || !Number.isFinite(bin.end) ||
+      !Number.isFinite(bin.count) || bin.count <= 0 || !(bin.end > bin.start)) return null;
+  const projected = projectBounds(bounds, xScale, yScale);
+  const baseline = yScale === "log" ? bounds.yMin : 0;
+  const left = dataToCanvas(scaleValue(bin.start, xScale), scaleValue(bin.count, yScale), projected, rect);
+  const right = dataToCanvas(scaleValue(bin.end, xScale), scaleValue(bin.count, yScale), projected, rect);
+  const bottom = dataToCanvas(scaleValue(bin.start, xScale), scaleValue(baseline, yScale), projected, rect);
+  if (![left.px, left.py, right.px, bottom.py].every(Number.isFinite)) return null;
+  const w = right.px - left.px, h = bottom.py - left.py;
+  if (!(w > 0) || !(h > 0)) return null;
+  const gap = w > 2 ? 1 : 0;
+  return { x: left.px, y: left.py, w: w - gap, h };
+}
 function drawHistogram(
   ctx: CanvasRenderingContext2D, bins: ReadonlyArray<HistogramBin>, bounds: PlotBounds,
   rect: PlotRect, state: PlotDrawState,
 ): void {
   if (bins.length === 0) return;
   const xScale = state.xScale ?? "linear", yScale = state.yScale ?? "linear";
-  const projected = projectBounds(bounds, xScale, yScale);
-  const baseline = yScale === "log" ? bounds.yMin : 0;
   ctx.save();
   ctx.beginPath(); ctx.rect(rect.x, rect.y, rect.w, rect.h); ctx.clip();
   ctx.fillStyle = state.palette.series;
-  for (const bin of bins) {
-    if (!Number.isFinite(bin.start) || !Number.isFinite(bin.end) ||
-        !Number.isFinite(bin.count) || bin.count <= 0 || !(bin.end > bin.start)) continue;
-    const left = dataToCanvas(scaleValue(bin.start, xScale), scaleValue(bin.count, yScale), projected, rect);
-    const right = dataToCanvas(scaleValue(bin.end, xScale), scaleValue(bin.count, yScale), projected, rect);
-    const bottom = dataToCanvas(scaleValue(bin.start, xScale), scaleValue(baseline, yScale), projected, rect);
-    if (![left.px, left.py, right.px, bottom.py].every(Number.isFinite)) continue;
-    const w = right.px - left.px, h = bottom.py - left.py;
-    if (w > 0 && h > 0) ctx.fillRect(left.px, left.py, w, h);
+  let hovered: HistogramBar | null = null;
+  for (let i = 0; i < bins.length; i++) {
+    const bar = histogramBar(bins[i], bounds, rect, xScale, yScale);
+    if (bar === null) continue;
+    if (i === state.hoverBin) { hovered = bar; continue; }
+    ctx.fillRect(bar.x, bar.y, bar.w, bar.h);
+  }
+  if (hovered !== null) {
+    ctx.fillStyle = state.palette.text;
+    ctx.fillRect(hovered.x, hovered.y, hovered.w, hovered.h);
+    ctx.strokeStyle = state.palette.series;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(hovered.x + 0.5, hovered.y + 0.5, Math.max(0, hovered.w - 1), Math.max(0, hovered.h - 1));
   }
   ctx.restore();
 }
@@ -265,34 +276,4 @@ export function drawPlot(
   }
   if (state.hover != null && mode !== "histogram") drawHover(ctx, rect, state.hover, palette);
   return rect;
-}
-/** Renders the plot at 1200x750 on a white background and triggers a download. */
-export async function exportPlotPng(options: PlotExportOptions): Promise<void> {
-  const { xs, ys, bounds, xLabel, yLabel, mode, label } = options;
-  const canvas = document.createElement("canvas");
-  canvas.width = EXPORT_WIDTH; canvas.height = EXPORT_HEIGHT;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("2D canvas context unavailable");
-  const title = mode === "histogram"
-    ? `${label !== undefined && label !== "" ? `${label} — ` : ""}${xLabel} histogram`
-    : label !== undefined && label !== ""
-      ? `${label} — ${yLabel} vs ${xLabel}` : `${yLabel} vs ${xLabel}`;
-  drawPlot(ctx, EXPORT_WIDTH, EXPORT_HEIGHT, {
-    xs, ys, bounds, xLabel, yLabel, mode, palette: LIGHT_EXPORT_PALETTE, hover: null, title,
-    xScale: options.xScale, yScale: options.yScale, errs: options.errs, bins: options.bins,
-  });
-  const blob = await new Promise<Blob | null>((resolve) => {
-    if (typeof canvas.toBlob === "function") canvas.toBlob((result) => resolve(result), "image/png");
-    else resolve(null);
-  });
-  let href: string, objectUrl: string | null = null;
-  if (blob) { objectUrl = URL.createObjectURL(blob); href = objectUrl; }
-  else href = canvas.toDataURL("image/png");
-  const link = document.createElement("a");
-  link.href = href;
-  link.download = buildPlotExportFilename(label, options.xName ?? xLabel, options.yName ?? yLabel);
-  link.style.display = "none";
-  document.body.appendChild(link);
-  try { link.click(); }
-  finally { link.remove(); if (objectUrl !== null) URL.revokeObjectURL(objectUrl); }
 }

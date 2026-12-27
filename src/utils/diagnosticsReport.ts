@@ -17,8 +17,8 @@ export interface DiagnosticInput {
 const MAX_TEXT = 500;
 const GZIP_CAP_BYTES = 512 * 1024 * 1024;
 const SIZE_UNITS = ["B", "KB", "MB", "GB", "TB"];
-const UNSUPPORTED_FORMATS = new Set(["HDF5", "NETCDF3", "GEOTIFF", "VOTABLE", "PARQUET"]);
-const UNSUPPORTED_EXTS = [".parquet", ".hdf5", ".h5", ".he5", ".nc", ".nc4", ".cdf", ".vot", ".xml", ".tif", ".tiff"];
+const UNSUPPORTED_FORMATS = new Set(["HDF5", "NETCDF3", "GEOTIFF"]);
+const UNSUPPORTED_EXTS = [".hdf5", ".h5", ".he5", ".nc", ".nc4", ".cdf", ".tif", ".tiff"];
 
 /** Lowercase extension; keeps compound FITS suffixes like `.fits.gz`/`.fits.fz`. */
 export function extractExtension(fileName: string): string {
@@ -97,7 +97,7 @@ export function formatByteSize(bytes: number): string {
 const HINT_GZIP_CAP = "Gzipped FITS is decompressed in memory with a 512 MiB cap. For larger files, decompress locally and open the .fits file.";
 const HINT_TILE_FZ = "Tile-compressed FITS (.fits.fz) images are not decoded yet. Open an uncompressed FITS file, or inspect its tables in the FITS Inspector.";
 const HINT_ECSV = "ECSV files must start with a `# %ECSV 1.0` header line. Add the header or open the file as plain CSV if it has no metadata.";
-const HINT_UNSUPPORTED = "Parquet, VOTable, HDF5/NetCDF, and GeoTIFF are not supported yet. Convert the file to FITS, ECSV, CSV, or TSV first.";
+const HINT_UNSUPPORTED = "HDF5/NetCDF and GeoTIFF are not supported yet. Convert the file to FITS, ECSV, CSV, TSV, Parquet, or VOTable first.";
 const HINT_CORRUPT = "The file may be truncated or corrupt. Re-download or re-export it and confirm the copy finished completely.";
 const HINT_TABS = "OrbitKit keeps up to 8 file tabs open at once. Close a tab, then open the file again.";
 const HINT_OFFLINE = "You appear to be offline. Local files still open on this device; bundled samples need a connection unless already cached.";
@@ -109,13 +109,22 @@ export function getTroubleshootingHints(snapshot: DiagnosticSnapshot): string[] 
   const format = snapshot.format.toUpperCase();
   const text = `${snapshot.errorMessage} ${snapshot.routerReason}`.toLowerCase();
   const add = (hint: string): void => { if (!hints.includes(hint)) hints.push(hint); };
+  const isParquet = format === "PARQUET" || ext === ".parquet" || ext === ".pq";
+  const isVotable = format === "VOTABLE" || ext === ".vot" || ext === ".votable" || ext === ".xml";
   if (/up to 8 open files|8 open files|close a tab/.test(text)) add(HINT_TABS);
   const gzipExt = ext === ".fits.gz" || ext === ".fit.gz" || ext === ".fts.gz";
   if (gzipExt && (snapshot.byteSize > GZIP_CAP_BYTES || /512|decompress|gzip|too large|size limit|cap/.test(text))) add(HINT_GZIP_CAP);
   if (ext === ".fits.fz" || ext === ".fit.fz" || ext === ".fts.fz" || /tile[- ]?compress|zimage|ztile/.test(text)) add(HINT_TILE_FZ);
   if ((ext === ".ecsv" || format === "ECSV") && /ecsv|header|missing|# %|first line/.test(text)) add(HINT_ECSV);
-  if (UNSUPPORTED_FORMATS.has(format) || UNSUPPORTED_EXTS.includes(ext) || /parquet|votable|geotiff|hdf5|netcdf|not supported|unsupported/.test(text)) add(HINT_UNSUPPORTED);
-  if (/truncat|corrupt|unexpected end|eof|premature|malformed|not a valid|invalid/.test(text)) add(HINT_CORRUPT);
+  const unsupportedText = /geotiff|hdf5|netcdf|not supported|unsupported/.test(text);
+  if (UNSUPPORTED_FORMATS.has(format) || UNSUPPORTED_EXTS.includes(ext) ||
+      (!isParquet && !isVotable && unsupportedText)) add(HINT_UNSUPPORTED);
+  const corruptText = /truncat|corrupt|unexpected end|eof|premature|malformed|not a valid|invalid|out of bounds/.test(text);
+  const parquetError = isParquet &&
+    /par1|parquet|footer|magic|metadata|too small|truncat|corrupt|out of bounds|eof|unexpected end|invalid/.test(text);
+  const votableError = isVotable &&
+    /votable|xml|tag|parse|syntax|root|fits|gzip|base64|stream|decod|compress|truncat|corrupt|out of bounds|unexpected|malformed|invalid|expected/.test(text);
+  if (corruptText || parquetError || votableError) add(HINT_CORRUPT);
   if (!snapshot.online) add(HINT_OFFLINE);
   if (hints.length === 0) add(HINT_FALLBACK);
   return hints;

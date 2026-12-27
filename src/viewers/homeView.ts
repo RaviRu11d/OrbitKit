@@ -107,7 +107,11 @@ function createDashboard(
   const dropzone = make("div", "home-dropzone home-dropbar");
   const dropCopy = make("div", "home-dropbar-copy");
   dropCopy.append(
-    make("p", "home-drop-title", "Drop any FITS, ECSV, CSV, or TSV file here"),
+    make(
+      "p",
+      "home-drop-title",
+      "Drop any FITS, ECSV, CSV, TSV, Parquet, or VOTable file here",
+    ),
     make("p", "home-drop-hint", "Parsed locally in this browser tab. Nothing is uploaded."),
   );
   const openButton = make("button", "home-open-btn", "Open file…");
