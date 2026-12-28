@@ -14,8 +14,8 @@ export function renderFileInfo(
   info: FormatInfo,
 ): void {
   container.textContent = "";
-  // csv/votable/geotiff panes render their own summary incl. these rows.
-  if (info.csv || info.votable || info.geotiff) return;
+  // csv/votable/geotiff/hierarchy panes render their own summary incl. these rows.
+  if (info.csv || info.votable || info.geotiff || info.hierarchy) return;
   addMetaRow(container, "File name", info.fileName);
   addMetaRow(container, "Size", formatSize(info.fileSize));
   addMetaRow(container, "Format", info.format);

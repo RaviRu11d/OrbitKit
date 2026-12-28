@@ -17,15 +17,16 @@ import { scanHdus, type HduInfo } from "../parsers/fitsHdus";
 import { readPreview, type Preview } from "../parsers/fitsPreview";
 import { readSpectrum1D, type Spectrum1D } from "../parsers/fitsPixels";
 import {
-  parseFitsTableSchema, readFitsNumericColumn, readFitsTableRows, toPublicTableSchema,
-  type FitsTableSchema,
+  parseFitsTableSchema, readFitsNumericColumn, readFitsTableRows, toPublicTableSchema, type FitsTableSchema,
 } from "../parsers/fitsTable";
 import type { VotableSummary } from "../parsers/votableParser";
 import type { GeoTiffSummary } from "../parsers/geotiffParser";
+import type { HierarchySummary } from "../parsers/hdf5Types";
 import { loadTabularTable, loadVotableTables, tableAt, type ActiveTable } from "./tabularLoader";
+import { handleGeoTiffRequest, loadGeoTiff, resetGeoTiff, type GeoTiffRasterRequest } from "./rasterLoader";
 import {
-  handleGeoTiffRequest, loadGeoTiff, resetGeoTiff, type GeoTiffRasterRequest,
-} from "./rasterLoader";
+  handleHierarchyRequest, isHierarchyActive, loadHierarchy, resetHierarchy, type HierarchyWorkerRequest,
+} from "./hierarchyLoader";
 
 export interface LoadRequest {
   id: number;
@@ -33,19 +34,10 @@ export interface LoadRequest {
   file: File;
 }
 
-export interface PreviewRequest {
-  id: number;
-  type: "preview";
-  hduIndex: number;
-  maxDim: number;
-  slice?: number;
-}
-
+export interface PreviewRequest { id: number; type: "preview"; hduIndex: number; maxDim: number; slice?: number; }
 export interface SpectrumRequest { id: number; type: "spectrum"; hduIndex: number; }
 export interface TableSchemaRequest { id: number; type: "tableSchema"; hduIndex: number; }
-export interface TablePageRequest {
-  id: number; type: "tablePage"; hduIndex: number; startRow: number; count: number;
-}
+export interface TablePageRequest { id: number; type: "tablePage"; hduIndex: number; startRow: number; count: number; }
 export interface TableColumnRequest { id: number; type: "tableColumn"; hduIndex: number; colIndex: number; }
 
 export type WorkerRequest =
@@ -57,6 +49,7 @@ export interface WorkerResult {
   fits?: FitsSummary; fitsError?: string;
   geotiff?: GeoTiffSummary; geotiffError?: string;
   csv?: CsvMetadata | EcsvSummary; votable?: VotableSummary;
+  hierarchy?: HierarchySummary; hierarchyError?: string;
 }
 
 export interface WorkerResponse {
@@ -83,31 +76,30 @@ const tableSchemas = new Map<number, FitsTableSchema>();
 let lastTables: ActiveTable[] = [];
 
 ctx.onmessage = async (event: MessageEvent<WorkerRequest>): Promise<void> => {
-  const { id } = event.data;
-  switch (event.data.type) {
+  const request = event.data;
+  const { id } = request;
+  if (request.type === "load") { await handleLoad(id, request.file); return; }
+  if (request.type === "geoTiffRaster") { await handleGeoTiffRequest(ctx, request); return; }
+  if (isHierarchyActive()) {
+    await handleHierarchyRequest(ctx, request as HierarchyWorkerRequest);
+    return;
+  }
+  switch (request.type) {
     case "preview":
-      await handlePreview(id, event.data.hduIndex, event.data.maxDim, event.data.slice ?? 0);
+      await handlePreview(id, request.hduIndex, request.maxDim, request.slice ?? 0);
       return;
     case "spectrum":
-      await handleSpectrum(id, event.data.hduIndex);
+      await handleSpectrum(id, request.hduIndex);
       return;
     case "tableSchema":
-      await handleTableSchema(id, event.data.hduIndex);
+      await handleTableSchema(id, request.hduIndex);
       return;
     case "tablePage":
-      await handleTablePage(
-        id,
-        event.data.hduIndex,
-        event.data.startRow,
-        event.data.count,
-      );
+      await handleTablePage(id, request.hduIndex, request.startRow, request.count);
       return;
     case "tableColumn":
-      await handleTableColumn(id, event.data.hduIndex, event.data.colIndex);
+      await handleTableColumn(id, request.hduIndex, request.colIndex);
       return;
-    default:
-      if (event.data.type === "geoTiffRaster") await handleGeoTiffRequest(ctx, event.data);
-      else await handleLoad(id, event.data.file);
   }
 };
 
@@ -118,6 +110,7 @@ async function handleLoad(id: number, file: File): Promise<void> {
   tableSchemas.clear();
   lastTables = [];
   resetGeoTiff();
+  resetHierarchy();
   try {
     const { format, reason, compression } = await routeFile(file);
     const result: WorkerResult = {
@@ -145,6 +138,10 @@ async function handleLoad(id: number, file: File): Promise<void> {
       try { result.geotiff = await loadGeoTiff(file); }
       catch (err) { result.geotiffError = err instanceof Error ? err.message : String(err); }
     }
+    if (format === "HDF5" || format === "NETCDF3") {
+      try { result.hierarchy = await loadHierarchy(format, file); }
+      catch (err) { result.hierarchyError = err instanceof Error ? err.message : String(err); }
+    }
     if (format === "VOTABLE") {
       const votable = await loadVotableTables(file);
       lastTables = votable.tables;
@@ -163,12 +160,7 @@ async function handleLoad(id: number, file: File): Promise<void> {
   }
 }
 
-async function handlePreview(
-  id: number,
-  hduIndex: number,
-  maxDim: number,
-  slice: number,
-): Promise<void> {
+async function handlePreview(id: number, hduIndex: number, maxDim: number, slice: number): Promise<void> {
   try {
     if (!lastFile) {
       throw new Error("no file loaded");
@@ -250,12 +242,7 @@ async function handleTableSchema(id: number, hduIndex: number): Promise<void> {
   }
 }
 
-async function handleTablePage(
-  id: number,
-  hduIndex: number,
-  startRow: number,
-  count: number,
-): Promise<void> {
+async function handleTablePage(id: number, hduIndex: number, startRow: number, count: number): Promise<void> {
   try {
     const table = activeTableForHdu(hduIndex);
     let tablePage: TablePage;
@@ -271,11 +258,7 @@ async function handleTablePage(
   }
 }
 
-async function handleTableColumn(
-  id: number,
-  hduIndex: number,
-  colIndex: number,
-): Promise<void> {
+async function handleTableColumn(id: number, hduIndex: number, colIndex: number): Promise<void> {
   try {
     const table = activeTableForHdu(hduIndex);
     let tableColumn: Float64Array;

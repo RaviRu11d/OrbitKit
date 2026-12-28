@@ -28,7 +28,7 @@ export interface RouteResult {
 /** Description of the binary checks, reused in UNKNOWN reasons. */
 const BINARY_CHECKS = "FITS/HDF5/NETCDF3/GEOTIFF/PARQUET/GZIP magic bytes";
 
-const HDF5_MAGIC = [0x89, 0x48, 0x44, 0x46]; // \x89HDF
+const HDF5_MAGIC = [0x89, 0x48, 0x44, 0x46, 0x0d, 0x0a, 0x1a, 0x0a]; // \x89HDF\r\n\x1a\n
 const GZIP_MAGIC = [0x1f, 0x8b];
 /** FITS file names that may be gzip-compressed. */
 const FITS_GZIP_NAME = /\.(fits|fit|fts|fz)\.gz$/i;
@@ -144,7 +144,7 @@ export function sniffFormat(
       return { format: "FITS", reason: 'head starts with ASCII "SIMPLE  ="' };
     }
     if (startsWithBytes(head, HDF5_MAGIC)) {
-      return { format: "HDF5", reason: "head starts with \\x89HDF magic (HDF5 / NetCDF-4)" };
+      return { format: "HDF5", reason: "head starts with \\x89HDF\\r\\n\\x1a\\n magic (HDF5 / NetCDF-4)" };
     }
     if (
       head.length >= 4 &&
@@ -206,6 +206,12 @@ export function sniffFormat(
           `file name "${fileName}" ends in .tif/.tiff/.geotiff but its bytes do not start ` +
           "with TIFF/BigTIFF magic; the GeoTIFF parser will report an invalid or truncated TIFF",
       };
+    }
+    if (/\.(h5|hdf5|he5|nc4)$/i.test(fileName)) {
+      return { format: "HDF5", reason: `file name "${fileName}" ends in .h5/.hdf5/.he5/.nc4 but its bytes do not start with the full \\x89HDF\\r\\n\\x1a\\n magic; the HDF5 parser will report an invalid or truncated file` };
+    }
+    if (/\.nc$/i.test(fileName)) {
+      return { format: "NETCDF3", reason: `file name "${fileName}" ends in .nc but its bytes do not start with HDF5 or CDF\\x01/CDF\\x02 magic; the parser will report an invalid or truncated file` };
     }
 
     // 2. Text formats. The extension is a fallback for ECSV and CSV.

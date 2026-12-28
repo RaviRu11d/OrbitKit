@@ -11,6 +11,7 @@ import type { FitsSummary } from "../parsers/fitsParser";
 import type { GeoTiffSummary } from "../parsers/geotiffParser";
 import type { CsvMetadata } from "../parsers/csvParser";
 import type { VotableSummary } from "../parsers/votableParser";
+import type { HierarchySummary } from "../parsers/hdf5Types";
 import type { TablePage, TableSchema } from "./tableTypes";
 
 export type { TablePage, TableSchema };
@@ -26,6 +27,8 @@ export interface FormatInfo {
   geotiffError?: string;
   csv?: CsvMetadata;
   votable?: VotableSummary;
+  hierarchy?: HierarchySummary;
+  hierarchyError?: string;
 }
 
 /** Table requests served by the worker once a file is loaded. */

@@ -2180,3 +2180,68 @@ body {
 .geotiff-section { margin-top: 8px; }
 
 .geotiff-section-body { gap: 4px; }
+
+/* HDF5 / NetCDF hierarchy tree, image host, and summary card */
+.hierarchy-group-wrap { margin-bottom: 2px; }
+.hierarchy-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: var(--pane-bg);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.hierarchy-group:hover { border-color: var(--accent); }
+.hierarchy-caret {
+  flex: 0 0 auto;
+  width: 1em;
+  color: var(--text-muted);
+}
+.hierarchy-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hierarchy-children {
+  margin-left: 10px;
+  padding-left: 6px;
+  border-left: 1px solid var(--border);
+}
+.hierarchy-children[hidden] { display: none; }
+.hierarchy-image-host {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.cube-play { margin-left: auto; }
+.hierarchy-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  overflow: auto;
+}
+.hierarchy-summary-meta,
+.hierarchy-summary-attr {
+  margin: 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.hierarchy-summary-value,
+.hierarchy-summary-reason {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}

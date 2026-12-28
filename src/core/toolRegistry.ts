@@ -39,8 +39,8 @@ export const TOOLS: readonly ToolSpec[] = [
     route: "#/fits",
     title: "FITS Inspector",
     tagline: "Inspect FITS images, cubes, spectra, headers, WCS, and binary tables.",
-    formats: ["FITS", "GEOTIFF"],
-    accept: ".fits,.fit,.fts,.fz,.gz,.tif,.tiff,.geotiff",
+    formats: ["FITS", "GEOTIFF", "HDF5", "NETCDF3"],
+    accept: ".fits,.fit,.fts,.fz,.gz,.tif,.tiff,.geotiff,.h5,.hdf5,.he5,.nc,.nc4",
     badges: ["2D Images", "3D Cubes", "1D Spectra", "WCS", "Tables", ".fits.gz"],
     samples: [
       {

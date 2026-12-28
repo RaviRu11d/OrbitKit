@@ -3,6 +3,7 @@ import type { CsvMetadata } from "../parsers/csvParser";
 import type { Card } from "../parsers/fitsHeader";
 import type { CardSummary, HduSummary } from "../parsers/fitsParser";
 import type { GeoTiffSummary } from "../parsers/geotiffParser";
+import type { HierarchySummary } from "../parsers/hdf5Types";
 import type { Preview } from "../parsers/fitsPreview";
 import type { VotableSummary } from "../parsers/votableParser";
 import {
@@ -10,6 +11,7 @@ import {
 } from "./compressedImageView";
 import { createCubeControls, type CubeControls } from "./cubeControls";
 import { createGeoTiffView, type GeoTiffView } from "./geotiffView";
+import { createHdf5View, type Hdf5View } from "./hdf5View";
 import { renderCards } from "./metadataPanel";
 import { createImageViewer } from "./imageViewer";
 import { renderSpectrum } from "./spectrumViewer";
@@ -35,16 +37,12 @@ export interface HduView {
   showCsv(info: FormatInfo, metadata: CsvMetadata): void;
   showVotable(info: FormatInfo, summary: VotableSummary): void;
   showGeoTiff(info: FormatInfo, summary: GeoTiffSummary): void;
+  showHierarchy(info: FormatInfo, summary: HierarchySummary): void;
   clear(): void;
 }
 /** Rebuilds parsed header cards from the worker's plain-text summaries. */
 function headerCards(summaries: readonly CardSummary[]): Card[] {
-  return summaries.map((summary) => ({
-    keyword: summary.key,
-    value: summary.value,
-    comment: summary.comment,
-    raw: "",
-  }));
+  return summaries.map((summary) => ({ keyword: summary.key, value: summary.value, comment: summary.comment, raw: "" }));
 }
 
 function messageOf(error: unknown): string { return error instanceof Error ? error.message : String(error); }
@@ -69,46 +67,31 @@ export function createHduView(options: HduViewOptions): HduView {
   // Owned image viewer: tabs never share a canvas or swap each other's DOM.
   let imageViewer: ReturnType<typeof createImageViewer> | null = null;
   let geoTiffView: GeoTiffView | null = null;
+  let hdf5View: Hdf5View | null = null;
   // VOTable multi-table controller; disposes the active table viewer.
   let destroyVotable: (() => void) | null = null;
-  const renderPreview = (
-    container: HTMLElement, preview: Preview, cards: readonly Card[], label: string,
-  ): void => {
+  const renderPreview = (container: HTMLElement, preview: Preview, cards: readonly Card[], label: string): void => {
     (imageViewer ??= createImageViewer()).render(container, preview, cards, label);
   };
 
   function teardownSpectrum(): void { destroySpectrum?.(); destroySpectrum = null; }
-
+  function showMessage(container: HTMLElement, className: string, text: string): void {
+    container.textContent = "";
+    const p = document.createElement("p");
+    p.className = className;
+    p.textContent = text;
+    container.appendChild(p);
+  }
   function clear(): void {
-    token++;
-    geoTiffView?.clear();
-    geoTiffView = null;
-    destroyVotable?.();
-    destroyVotable = null;
-    teardownSpectrum();
-    imageViewer?.dispose();
-    imageViewer = null;
+    token++; geoTiffView?.clear(); geoTiffView = null;
+    destroyVotable?.(); destroyVotable = null;
+    teardownSpectrum(); imageViewer?.dispose(); imageViewer = null;
+    hdf5View?.clear(); hdf5View = null;
     hdus = [];
-    options.viewer.textContent = "";
-    options.list.textContent = "";
-    options.cards.textContent = "";
+    options.viewer.textContent = ""; options.list.textContent = ""; options.cards.textContent = "";
   }
-
-  function showLoading(text = "Loading image..."): void {
-    options.viewer.textContent = "";
-    const p = document.createElement("p");
-    p.className = "loading";
-    p.textContent = text;
-    options.viewer.appendChild(p);
-  }
-
-  function showText(text: string): void {
-    options.viewer.textContent = "";
-    const p = document.createElement("p");
-    p.className = "hdu-summary";
-    p.textContent = text;
-    options.viewer.appendChild(p);
-  }
+  function showLoading(text = "Loading image..."): void { showMessage(options.viewer, "loading", text); }
+  function showText(text: string): void { showMessage(options.viewer, "hdu-summary", text); }
 
   /** Mount the existing Table/Plot viewer for an HDU-0-style table source. */
   function showTable(hduIndex: number, label: string, current: number): void {
@@ -296,5 +279,11 @@ export function createHduView(options: HduViewOptions): HduView {
     geoTiffView.show(info, summary);
   }
 
-  return { setHdus, select, showCsv, showVotable, showGeoTiff, clear };
+  function showHierarchy(info: FormatInfo, summary: HierarchySummary): void {
+    clear();
+    hdf5View = createHdf5View(options);
+    hdf5View.show(info, summary);
+  }
+
+  return { setHdus, select, showCsv, showVotable, showGeoTiff, showHierarchy, clear };
 }

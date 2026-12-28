@@ -64,8 +64,8 @@ describe("format-to-tool mapping", () => {
       ["PARQUET", "parquet"],
       ["VOTABLE", "votable"],
       ["UNKNOWN", null],
-      ["HDF5", null],
-      ["NETCDF3", null],
+      ["HDF5", "fits"],
+      ["NETCDF3", "fits"],
       ["GEOTIFF", "fits"],
       ["GZIP", null],
     ];
@@ -101,11 +101,11 @@ describe("tool registry", () => {
     expect(getToolById("tables").title).toBe("CSV / ECSV Explorer");
     expect(getToolById("parquet").title).toBe("Parquet Explorer");
     expect(getToolById("votable").title).toBe("VOTable Inspector");
-    expect(getToolById("fits").formats).toEqual(["FITS", "GEOTIFF"]);
+    expect(getToolById("fits").formats).toEqual(["FITS", "GEOTIFF", "HDF5", "NETCDF3"]);
     expect(getToolById("tables").formats).toEqual(["ECSV", "CSV", "TSV"]);
     expect(getToolById("parquet").formats).toEqual(["PARQUET"]);
     expect(getToolById("votable").formats).toEqual(["VOTABLE"]);
-    expect(getToolById("fits").accept).toBe(".fits,.fit,.fts,.fz,.gz,.tif,.tiff,.geotiff");
+    expect(getToolById("fits").accept).toBe(".fits,.fit,.fts,.fz,.gz,.tif,.tiff,.geotiff,.h5,.hdf5,.he5,.nc,.nc4");
     expect(getToolById("tables").accept).toBe(".ecsv,.csv,.tsv,.tab,.txt");
     expect(getToolById("parquet").accept).toBe(".parquet,.pq");
     expect(getToolById("votable").accept).toBe(".vot,.votable,.xml");
@@ -159,7 +159,7 @@ describe("tool registry", () => {
 
   it("derives the universal accept filter from all live tools", () => {
     expect(ALL_ACCEPTED_EXTENSIONS).toBe(
-      ".fits,.fit,.fts,.fz,.gz,.tif,.tiff,.geotiff,.ecsv,.csv,.tsv,.tab,.txt,.parquet,.pq,.vot,.votable,.xml",
+      ".fits,.fit,.fts,.fz,.gz,.tif,.tiff,.geotiff,.h5,.hdf5,.he5,.nc,.nc4,.ecsv,.csv,.tsv,.tab,.txt,.parquet,.pq,.vot,.votable,.xml",
     );
     const parts = ALL_ACCEPTED_EXTENSIONS.split(",");
     expect(new Set(parts).size).toBe(parts.length);

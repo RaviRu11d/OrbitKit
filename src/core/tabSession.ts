@@ -173,6 +173,15 @@ export function showTabMessage(
 export function renderTabResult(session: TabSession, info: FormatInfo): void {
   session.rendered = true;
   session.selectedHdu = 0;
+  if (info.hierarchy) {
+    session.hduView.showHierarchy(info, info.hierarchy);
+    return;
+  }
+  if (info.hierarchyError) {
+    session.hduView.clear();
+    showTabMessage(session, "File identified, but HDF5/NetCDF parsing failed.");
+    return;
+  }
   if (info.fitsError) {
     session.hduView.clear();
     showTabMessage(session, "File identified, but FITS parsing failed.");
@@ -236,6 +245,9 @@ export function formatFileSize(bytes: number): string {
 }
 
 export function tabFormatLabel(info: FormatInfo): string {
+  if (info.hierarchy) return info.hierarchy.format === "HDF5" ? "HDF5" : "NETCDF";
+  if (info.format === "HDF5") return "HDF5";
+  if (info.format === "NETCDF3") return "NETCDF";
   if (info.geotiff) return "GEOTIFF";
   if (info.format === "PARQUET") return "PARQUET";
   if (info.format === "ECSV") return "ECSV";
@@ -246,6 +258,11 @@ export function tabFormatLabel(info: FormatInfo): string {
 
 export function tabSummary(info: FormatInfo): string {
   const size = formatFileSize(info.fileSize);
+  if (info.hierarchy) {
+    const groups = info.hierarchy.groupCount;
+    const datasets = info.hierarchy.datasetCount;
+    return `${size} · ${groups} group${groups === 1 ? "" : "s"} · ${datasets} dataset${datasets === 1 ? "" : "s"}`;
+  }
   if (info.fits) {
     const count = info.fits.hdus.length;
     return `${size} · ${count} HDU${count === 1 ? "" : "s"}`;
