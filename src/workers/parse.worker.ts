@@ -17,14 +17,15 @@ import { scanHdus, type HduInfo } from "../parsers/fitsHdus";
 import { readPreview, type Preview } from "../parsers/fitsPreview";
 import { readSpectrum1D, type Spectrum1D } from "../parsers/fitsPixels";
 import {
-  parseFitsTableSchema,
-  readFitsNumericColumn,
-  readFitsTableRows,
-  toPublicTableSchema,
+  parseFitsTableSchema, readFitsNumericColumn, readFitsTableRows, toPublicTableSchema,
   type FitsTableSchema,
 } from "../parsers/fitsTable";
 import type { VotableSummary } from "../parsers/votableParser";
+import type { GeoTiffSummary } from "../parsers/geotiffParser";
 import { loadTabularTable, loadVotableTables, tableAt, type ActiveTable } from "./tabularLoader";
+import {
+  handleGeoTiffRequest, loadGeoTiff, resetGeoTiff, type GeoTiffRasterRequest,
+} from "./rasterLoader";
 
 export interface LoadRequest {
   id: number;
@@ -45,27 +46,17 @@ export interface TableSchemaRequest { id: number; type: "tableSchema"; hduIndex:
 export interface TablePageRequest {
   id: number; type: "tablePage"; hduIndex: number; startRow: number; count: number;
 }
-export interface TableColumnRequest {
-  id: number; type: "tableColumn"; hduIndex: number; colIndex: number;
-}
+export interface TableColumnRequest { id: number; type: "tableColumn"; hduIndex: number; colIndex: number; }
 
 export type WorkerRequest =
-  | LoadRequest
-  | PreviewRequest
-  | SpectrumRequest
-  | TableSchemaRequest
-  | TablePageRequest
-  | TableColumnRequest;
+  | LoadRequest | PreviewRequest | SpectrumRequest | TableSchemaRequest
+  | TablePageRequest | TableColumnRequest | GeoTiffRasterRequest;
 
 export interface WorkerResult {
-  format: string;
-  reason: string;
-  fileName: string;
-  fileSize: number;
-  fits?: FitsSummary;
-  fitsError?: string;
-  csv?: CsvMetadata | EcsvSummary;
-  votable?: VotableSummary;
+  format: string; reason: string; fileName: string; fileSize: number;
+  fits?: FitsSummary; fitsError?: string;
+  geotiff?: GeoTiffSummary; geotiffError?: string;
+  csv?: CsvMetadata | EcsvSummary; votable?: VotableSummary;
 }
 
 export interface WorkerResponse {
@@ -73,6 +64,7 @@ export interface WorkerResponse {
   ok: boolean;
   result?: WorkerResult;
   preview?: Preview;
+  geoTiffRaster?: Preview;
   spectrum?: Spectrum1D;
   tableSchema?: TableSchema;
   tablePage?: TablePage;
@@ -114,7 +106,8 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>): Promise<void> => {
       await handleTableColumn(id, event.data.hduIndex, event.data.colIndex);
       return;
     default:
-      await handleLoad(id, event.data.file);
+      if (event.data.type === "geoTiffRaster") await handleGeoTiffRequest(ctx, event.data);
+      else await handleLoad(id, event.data.file);
   }
 };
 
@@ -124,6 +117,7 @@ async function handleLoad(id: number, file: File): Promise<void> {
   lastHdus = [];
   tableSchemas.clear();
   lastTables = [];
+  resetGeoTiff();
   try {
     const { format, reason, compression } = await routeFile(file);
     const result: WorkerResult = {
@@ -146,6 +140,10 @@ async function handleLoad(id: number, file: File): Promise<void> {
       } catch (err) {
         result.fitsError = err instanceof Error ? err.message : String(err);
       }
+    }
+    if (format === "GEOTIFF") {
+      try { result.geotiff = await loadGeoTiff(file); }
+      catch (err) { result.geotiffError = err instanceof Error ? err.message : String(err); }
     }
     if (format === "VOTABLE") {
       const votable = await loadVotableTables(file);

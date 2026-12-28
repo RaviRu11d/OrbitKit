@@ -178,6 +178,15 @@ export function renderTabResult(session: TabSession, info: FormatInfo): void {
     showTabMessage(session, "File identified, but FITS parsing failed.");
     return;
   }
+  if (info.geotiff) {
+    session.hduView.showGeoTiff(info, info.geotiff);
+    return;
+  }
+  if (info.geotiffError) {
+    session.hduView.clear();
+    showTabMessage(session, "File identified, but GeoTIFF parsing failed.");
+    return;
+  }
   if (info.fits) {
     if (info.fits.hdus.length > 0) session.hduView.setHdus(info.fits.hdus);
     else {
@@ -227,6 +236,7 @@ export function formatFileSize(bytes: number): string {
 }
 
 export function tabFormatLabel(info: FormatInfo): string {
+  if (info.geotiff) return "GEOTIFF";
   if (info.format === "PARQUET") return "PARQUET";
   if (info.format === "ECSV") return "ECSV";
   if (info.votable) return "VOTABLE";
@@ -239,6 +249,11 @@ export function tabSummary(info: FormatInfo): string {
   if (info.fits) {
     const count = info.fits.hdus.length;
     return `${size} · ${count} HDU${count === 1 ? "" : "s"}`;
+  }
+  if (info.geotiff) {
+    const ifds = info.geotiff.ifds.length;
+    const bands = info.geotiff.bands;
+    return `${size} · ${ifds} IFD${ifds === 1 ? "" : "s"} · ${bands} band${bands === 1 ? "" : "s"}`;
   }
   if (info.csv) {
     return `${size} · ${info.csv.rowCount.toLocaleString()} rows × ${info.csv.columnCount} cols`;

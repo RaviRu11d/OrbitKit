@@ -2,19 +2,20 @@ import type { FormatInfo, WorkerManager } from "../core/workerManager";
 import type { CsvMetadata } from "../parsers/csvParser";
 import type { Card } from "../parsers/fitsHeader";
 import type { CardSummary, HduSummary } from "../parsers/fitsParser";
+import type { GeoTiffSummary } from "../parsers/geotiffParser";
 import type { Preview } from "../parsers/fitsPreview";
 import type { VotableSummary } from "../parsers/votableParser";
 import {
   renderCompressedImagePanel, renderHeaderOnlyNotice, renderNotDrawableImageNotice,
 } from "./compressedImageView";
 import { createCubeControls, type CubeControls } from "./cubeControls";
+import { createGeoTiffView, type GeoTiffView } from "./geotiffView";
 import { renderCards } from "./metadataPanel";
 import { createImageViewer } from "./imageViewer";
 import { renderSpectrum } from "./spectrumViewer";
 import { renderCsvSummary } from "./tabularMetadata";
 import { createVotableView, mountTableView, type TableRequests } from "./votableView";
 import { renderHduList, renderHduSummary } from "./treeSidebar";
-
 /** Largest preview side requested from the worker, in pixels. */
 const PREVIEW_MAX_DIM = 1024;
 
@@ -23,7 +24,7 @@ export interface HduViewOptions {
   list: HTMLElement;
   cards: HTMLElement;
   requestPreview(hduIndex: number, maxDim: number, slice?: number): Promise<Preview>;
-  workerManager: TableRequests & Pick<WorkerManager, "requestSpectrum">;
+  workerManager: TableRequests & Pick<WorkerManager, "requestSpectrum" | "requestGeoTiffRaster">;
   onSelect?(index: number): void;
   onError(message: string): void;
 }
@@ -33,9 +34,9 @@ export interface HduView {
   select(index: number): void;
   showCsv(info: FormatInfo, metadata: CsvMetadata): void;
   showVotable(info: FormatInfo, summary: VotableSummary): void;
+  showGeoTiff(info: FormatInfo, summary: GeoTiffSummary): void;
   clear(): void;
 }
-
 /** Rebuilds parsed header cards from the worker's plain-text summaries. */
 function headerCards(summaries: readonly CardSummary[]): Card[] {
   return summaries.map((summary) => ({
@@ -47,10 +48,8 @@ function headerCards(summaries: readonly CardSummary[]): Card[] {
 }
 
 function messageOf(error: unknown): string { return error instanceof Error ? error.message : String(error); }
-
 /** IMAGE HDUs drawn as a flat image: exactly two axes and a known BITPIX. */
 function isDrawableImage(hdu: HduSummary): boolean { return hdu.kind === "IMAGE" && hdu.axes.length === 2 && hdu.bitpix !== null; }
-
 function isCube(hdu: HduSummary): boolean {
   return hdu.kind === "IMAGE" && hdu.axes.length === 3 && hdu.axes[0] > 0 &&
     hdu.axes[1] > 0 && hdu.axes[2] > 0;
@@ -58,7 +57,6 @@ function isCube(hdu: HduSummary): boolean {
 function isSpectrum(hdu: HduSummary): boolean {
   return hdu.kind === "IMAGE" && hdu.axes.length === 1 && hdu.axes[0] > 0;
 }
-
 /** BINTABLE/TABLE HDUs are rendered by the paged table viewer. */
 function isTableHdu(hdu: HduSummary): boolean { return hdu.kind === "BINTABLE" || hdu.kind === "TABLE"; }
 
@@ -70,6 +68,7 @@ export function createHduView(options: HduViewOptions): HduView {
   let destroySpectrum: (() => void) | null = null;
   // Owned image viewer: tabs never share a canvas or swap each other's DOM.
   let imageViewer: ReturnType<typeof createImageViewer> | null = null;
+  let geoTiffView: GeoTiffView | null = null;
   // VOTable multi-table controller; disposes the active table viewer.
   let destroyVotable: (() => void) | null = null;
   const renderPreview = (
@@ -82,6 +81,8 @@ export function createHduView(options: HduViewOptions): HduView {
 
   function clear(): void {
     token++;
+    geoTiffView?.clear();
+    geoTiffView = null;
     destroyVotable?.();
     destroyVotable = null;
     teardownSpectrum();
@@ -286,5 +287,14 @@ export function createHduView(options: HduViewOptions): HduView {
     destroyVotable = createVotableView(options, info, summary);
   }
 
-  return { setHdus, select, showCsv, showVotable, clear };
+  function showGeoTiff(info: FormatInfo, summary: GeoTiffSummary): void {
+    clear();
+    geoTiffView = createGeoTiffView({
+      ...options,
+      requestPreview: (ifd, band, maxDim) => options.workerManager.requestGeoTiffRaster(ifd, band, maxDim),
+    });
+    geoTiffView.show(info, summary);
+  }
+
+  return { setHdus, select, showCsv, showVotable, showGeoTiff, clear };
 }

@@ -2131,3 +2131,52 @@ body {
 .plot-tooltip[hidden] {
   display: none;
 }
+
+/* GeoTIFF viewer: band sidebar, status line and metadata sections */
+.geotiff-view {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.geotiff-status {
+  flex: 0 0 auto;
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.geotiff-status:empty { display: none; }
+
+.geotiff-image-host {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.geotiff-ifd-heading {
+  margin: 8px 0 4px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.geotiff-ifd-heading:first-child { margin-top: 0; }
+
+.geotiff-band-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.geotiff-band-row {
+  width: calc(100% - 12px);
+  margin-left: 12px;
+}
+
+.geotiff-section { margin-top: 8px; }
+
+.geotiff-section-body { gap: 4px; }

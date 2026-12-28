@@ -78,6 +78,21 @@ describe("sniffFormat", () => {
     }
   });
 
+  it("falls back to GEOTIFF for .tif/.tiff/.geotiff names without TIFF magic", () => {
+    for (const name of ["raster.tif", "RASTER.TIFF", "dem.geotiff", "x.GeoTiff"]) {
+      const r = sniffFormat(ascii("not a tiff at all"), name);
+      expect(r.format).toBe("GEOTIFF");
+      expect(r.reason).toContain(".tif/.tiff/.geotiff");
+      expect(r.reason).toContain("do not start with TIFF/BigTIFF magic");
+    }
+  });
+
+  it("keeps earlier magic ahead of a misleading .tif extension", () => {
+    expect(sniffFormat(ascii("SIMPLE  =                    T"), "x.tif").format).toBe("FITS");
+    expect(sniffFormat(bytes([0x89, 0x48, 0x44, 0x46], [0]), "x.tif").format).toBe("HDF5");
+    expect(sniffFormat(bytes([0x1f, 0x8b, 0x08, 0x00]), "x.tif").format).toBe("UNKNOWN");
+  });
+
   it("routes gzip-magic .fits.gz/.fit.gz/.fts.gz/.fz.gz as gzip FITS", () => {
     const head = bytes([0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00]);
     for (const name of [

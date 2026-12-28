@@ -8,6 +8,7 @@
 import type { Preview } from "../parsers/fitsPreview";
 import type { Spectrum1D } from "../parsers/fitsPixels";
 import type { FitsSummary } from "../parsers/fitsParser";
+import type { GeoTiffSummary } from "../parsers/geotiffParser";
 import type { CsvMetadata } from "../parsers/csvParser";
 import type { VotableSummary } from "../parsers/votableParser";
 import type { TablePage, TableSchema } from "./tableTypes";
@@ -21,6 +22,8 @@ export interface FormatInfo {
   fileSize: number;
   fits?: FitsSummary;
   fitsError?: string;
+  geotiff?: GeoTiffSummary;
+  geotiffError?: string;
   csv?: CsvMetadata;
   votable?: VotableSummary;
 }
@@ -36,6 +39,7 @@ interface WorkerResponse {
   ok: boolean;
   result?: FormatInfo;
   preview?: Preview;
+  geoTiffRaster?: Preview;
   spectrum?: Spectrum1D;
   tableSchema?: TableSchema;
   tablePage?: TablePage;
@@ -63,6 +67,7 @@ export class WorkerManager {
   #requestId = 0;
   #pendingReject: ((err: Error) => void) | null = null;
   #pendingPreviews = new Map<number, PendingPreview>();
+  #pendingRasters = new Map<number, PendingPreview>();
   #pendingSpectra = new Map<number, PendingSpectrum>();
   #pendingTables = new Map<number, PendingTable>();
 
@@ -96,6 +101,15 @@ export class WorkerManager {
               new Error(data.error ?? "worker failed without a message"),
             );
           }
+          return;
+        }
+
+        // GeoTIFF band responses use their own pending map, never a load result.
+        const pendingRaster = this.#pendingRasters.get(data.id);
+        if (pendingRaster) {
+          this.#pendingRasters.delete(data.id);
+          if (data.ok && data.geoTiffRaster) pendingRaster.resolve(data.geoTiffRaster);
+          else pendingRaster.reject(new Error(data.error ?? "worker failed without a message"));
           return;
         }
 
@@ -158,6 +172,17 @@ export class WorkerManager {
     return new Promise<Preview>((resolve, reject) => {
       this.#pendingPreviews.set(id, { resolve, reject });
       worker.postMessage({ id, type: "preview", hduIndex, maxDim, slice });
+    });
+  }
+
+  /** Decode one GeoTIFF IFD/band as a downsampled Preview (samples transferred). */
+  requestGeoTiffRaster(ifdIndex: number, bandIndex: number, maxDim: number): Promise<Preview> {
+    const worker = this.#worker;
+    if (!worker) return Promise.reject(new Error("no file loaded"));
+    const id = ++this.#requestId;
+    return new Promise<Preview>((resolve, reject) => {
+      this.#pendingRasters.set(id, { resolve, reject });
+      worker.postMessage({ id, type: "geoTiffRaster", ifdIndex, bandIndex, maxDim });
     });
   }
 
@@ -251,6 +276,9 @@ export class WorkerManager {
       for (const pending of this.#pendingPreviews.values()) {
         pending.reject(err);
       }
+      for (const pending of this.#pendingRasters.values()) {
+        pending.reject(err);
+      }
       for (const pending of this.#pendingSpectra.values()) {
         pending.reject(err);
       }
@@ -259,6 +287,7 @@ export class WorkerManager {
       }
     }
     this.#pendingPreviews.clear();
+    this.#pendingRasters.clear();
     this.#pendingSpectra.clear();
     this.#pendingTables.clear();
   }

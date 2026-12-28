@@ -5,7 +5,9 @@ import {
   mapToRgba,
   type ColormapName,
 } from "../utils/colormaps";
-import { formatPixelValue, samplePreviewPixel } from "../utils/cursorReadout";
+import {
+  formatPixelValue, samplePreviewPixel, type PixelSample,
+} from "../utils/cursorReadout";
 import { exportImagePng } from "../utils/exportImage";
 import {
   computeLimits,
@@ -20,6 +22,9 @@ import {
 import { PanZoomController } from "./panZoom";
 import { ReadoutBar } from "./readoutBar";
 import { WebGL2ImageRenderer } from "./webglRenderer";
+
+/** Optional replacement for the FITS/WCS readout line (null sample = no hover). */
+export type ReadoutFormatter = (sample: PixelSample | null) => string;
 
 /**
  * Persistent image viewer: one DOM tree, one canvas, and one WebGL2
@@ -38,6 +43,7 @@ class PreviewViewer {
   private preview: Preview | null = null;
   private limits: Limits = { vmin: 0, vmax: 1 };
   private wcsResult: WcsParseResult = { status: "none" };
+  private readoutFormatter: ReadoutFormatter | null = null;
   private readonly readout = new ReadoutBar();
   private interval: IntervalMode = "zscale";
   private stretch: StretchMode = "linear";
@@ -135,7 +141,7 @@ class PreviewViewer {
       const preview = this.preview;
       const px = preview ? this.panZoom?.clientToImagePixel(e.clientX, e.clientY) : null;
       const sample = preview && px ? samplePreviewPixel(preview, px.x, px.y) : null;
-      this.readout.update(sample, this.wcsResult);
+      this.updateReadout(sample);
     });
     viewport.addEventListener("pointerleave", () => this.resetReadout());
     viewport.addEventListener("dblclick", () => this.resetReadout());
@@ -144,8 +150,15 @@ class PreviewViewer {
   }
 
   /** Shows `preview`, uploading its samples only when it is a new image. */
-  show(preview: Preview, cards: readonly Card[] | undefined, refit = false, label = ""): void {
+  show(
+    preview: Preview,
+    cards: readonly Card[] | undefined,
+    refit = false,
+    label = "",
+    readoutFormatter: ReadoutFormatter | null = null,
+  ): void {
     this.label = label;
+    this.readoutFormatter = readoutFormatter;
     if (preview !== this.preview) {
       this.preview = preview;
       this.wcsResult = parseWcs(cards ?? []);
@@ -162,7 +175,12 @@ class PreviewViewer {
   }
 
   private resetReadout(): void {
-    this.readout.update(null, this.wcsResult);
+    this.updateReadout(null);
+  }
+
+  private updateReadout(sample: PixelSample | null): void {
+    if (this.readoutFormatter) this.readout.element.textContent = this.readoutFormatter(sample);
+    else this.readout.update(sample, this.wcsResult);
   }
 
   private createCanvas(): HTMLCanvasElement {
@@ -255,6 +273,7 @@ export interface ImageViewer {
     preview: Preview,
     cards?: readonly Card[],
     label?: string,
+    readoutFormatter?: ReadoutFormatter | null,
   ): void;
   dispose(): void;
 }
@@ -266,13 +285,13 @@ export interface ImageViewer {
 export function createImageViewer(): ImageViewer {
   const viewer = new PreviewViewer();
   return {
-    render(container, preview, cards, label) {
+    render(container, preview, cards, label, readoutFormatter = null) {
       const attached = viewer.root.parentElement === container;
       if (!attached) {
         container.textContent = "";
         container.appendChild(viewer.root);
       }
-      viewer.show(preview, cards, !attached, label);
+      viewer.show(preview, cards, !attached, label, readoutFormatter);
     },
     dispose: () => viewer.dispose(),
   };

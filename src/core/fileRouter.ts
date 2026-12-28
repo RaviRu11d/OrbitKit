@@ -71,6 +71,10 @@ function hasParquetExtension(fileName: string): boolean {
   return /\.(parquet|pq)$/i.test(fileName);
 }
 
+function hasTiffExtension(fileName: string): boolean {
+  return /\.(tif|tiff|geotiff)$/i.test(fileName);
+}
+
 function decodeHead(head: Uint8Array): string {
   try {
     return new TextDecoder("utf-8", { fatal: false }).decode(head);
@@ -192,6 +196,15 @@ export function sniffFormat(
         reason:
           `file name "${fileName}" ends in .parquet/.pq but its bytes do not start with ` +
           '"PAR1"; the Parquet parser will report a missing header or truncated file',
+      };
+    }
+
+    if (hasTiffExtension(fileName)) {
+      return {
+        format: "GEOTIFF",
+        reason:
+          `file name "${fileName}" ends in .tif/.tiff/.geotiff but its bytes do not start ` +
+          "with TIFF/BigTIFF magic; the GeoTIFF parser will report an invalid or truncated TIFF",
       };
     }
 

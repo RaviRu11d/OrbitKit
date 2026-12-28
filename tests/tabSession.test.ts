@@ -6,6 +6,7 @@ const mockViews = vi.hoisted(() => [] as Array<{
   selected: number;
   calls: string[];
   votable?: NonNullable<FormatInfo["votable"]>;
+  geotiff?: NonNullable<FormatInfo["geotiff"]>;
 }>);
 
 vi.mock("../src/viewers/hduView", () => ({
@@ -30,6 +31,15 @@ vi.mock("../src/viewers/hduView", () => ({
       ) => {
         view.calls.push("showVotable");
         view.votable = summary;
+        view.selected = 0;
+        options.onSelect?.(0);
+      },
+      showGeoTiff: (
+        _info: FormatInfo,
+        summary: NonNullable<FormatInfo["geotiff"]>,
+      ) => {
+        view.calls.push("showGeoTiff");
+        view.geotiff = summary;
         view.selected = 0;
         options.onSelect?.(0);
       },
@@ -149,6 +159,30 @@ function votableInfo(fileName: string): FormatInfo {
   };
 }
 
+function geotiffInfo(fileName: string): FormatInfo {
+  return {
+    format: "GEOTIFF",
+    reason: "head starts with TIFF magic II*\\0",
+    fileName,
+    fileSize: 2048,
+    geotiff: {
+      isGeoTiff: true,
+      bands: 4,
+      ifds: [
+        { index: 0, samplesPerPixel: 3 },
+        { index: 1, samplesPerPixel: 1 },
+      ],
+    } as unknown as NonNullable<FormatInfo["geotiff"]>,
+  };
+}
+
+function createGeoTiffSession(id: string, fileName: string): TabSession {
+  const session = createTabSession(id, makePanes(), { onError: () => {} });
+  session.info = geotiffInfo(fileName);
+  renderTabResult(session, session.info);
+  return session;
+}
+
 function createHookedSession(id: string, fileName: string): TabSession {
   const session = createTabSession(id, makePanes(), { onError: () => {} });
   session.info = fitsInfo(fileName);
@@ -198,6 +232,43 @@ describe("tabSession FITS HDU preservation", () => {
     expect(viewB.calls).toContain("clear");
     disposeTabSession(a);
     expect(viewA.calls).toContain("clear");
+  });
+});
+
+describe("tabSession GeoTIFF routing", () => {
+  it("routes info.geotiff to showGeoTiff and labels badge/summary", () => {
+    const session = createGeoTiffSession("tab-g1", "dem.tif");
+    const view = mockViews[0];
+    expect(view.calls).toContain("showGeoTiff");
+    expect(view.geotiff).toEqual(session.info?.geotiff);
+    expect(tabFormatLabel(session.info as FormatInfo)).toBe("GEOTIFF");
+    expect(tabSummary(session.info as FormatInfo)).toBe("2.0 KB · 2 IFDs · 4 bands");
+    expect(session.selectedHdu).toBe(0);
+  });
+
+  it("preserves the selected IFD/band entry across tab switches", () => {
+    const a = createGeoTiffSession("tab-g2", "first.tif");
+    const b = createGeoTiffSession("tab-g3", "second.tif");
+    const [viewA, viewB] = mockViews;
+
+    showTabSession(a);
+    viewA.options.onSelect?.(3);
+    expect(a.selectedHdu).toBe(3);
+
+    showTabSession(b);
+    hideTabSession(a);
+    expect(b.selectedHdu).toBe(0);
+    expect(viewB.calls).toContain("showGeoTiff");
+
+    hideTabSession(b);
+    showTabSession(a);
+    expect(a.selectedHdu).toBe(3);
+    expect(viewA.calls.filter((call) => call === "showGeoTiff")).toHaveLength(1);
+
+    disposeTabSession(a);
+    expect(viewA.calls).toContain("clear");
+    disposeTabSession(b);
+    expect(viewB.calls).toContain("clear");
   });
 });
 
