@@ -29,6 +29,8 @@ const SAMPLE_LABELS: Record<string, string> = {
   "asteroid-taxonomy": "Try Asteroid taxonomy (ECSV)", "gaia-catalog": "Try Gaia catalog (CSV)",
   "gaia-nearby": "Try Gaia nearby stars (Parquet)",
   "vizier-clusters": "Try VizieR clusters (VOTable)",
+  "crater-dem": "Try Crater DEM (GeoTIFF)",
+  "solar-cube": "Try Solar active region (HDF5)",
 };
 
 function getCurrentTheme(): ViewTheme {
@@ -155,6 +157,8 @@ export function createShellExtras(options: ShellExtrasOptions): ShellExtras {
       { id: "nav-tables", label: "Open CSV / ECSV Explorer", category: "Navigation", keywords: "ecsv csv tsv table", run: () => options.navigate("#/tables") },
       { id: "nav-parquet", label: "Open Parquet Explorer", category: "Navigation", keywords: "parquet pq snappy columnar", run: () => options.navigate("#/parquet") },
       { id: "nav-votable", label: "Open VOTable Inspector", category: "Navigation", keywords: "votable vot xml vizier catalog", run: () => options.navigate("#/votable") },
+      { id: "nav-geotiff", label: "Open GeoTIFF Viewer", category: "Navigation", keywords: "geotiff tif tiff dem terrain raster epsg crs", run: () => options.navigate("#/geotiff") },
+      { id: "nav-hdf5", label: "Open HDF5 / NetCDF Explorer", category: "Navigation", keywords: "hdf5 h5 netcdf nc nc4 cube hierarchy groups", run: () => options.navigate("#/hdf5") },
       { id: "open-local", label: "Open local file…", category: "Open / Samples", keywords: "browse picker upload drop", run: () => options.openPicker(null) },
     ];
     for (const tool of TOOLS) {
@@ -218,7 +222,8 @@ export function createShellExtras(options: ShellExtrasOptions): ShellExtras {
     noteInfo(info: FormatInfo): void {
       lastFileName = info.fileName; lastFileSize = info.fileSize;
       lastFormat = info.format; lastReason = info.reason;
-      if (info.fitsError) lastError = info.fitsError;
+      const error = info.fitsError ?? info.geotiffError ?? info.hierarchyError;
+      if (error !== undefined) lastError = error;
     },
     noteError(message: string): void { lastError = message; },
   };

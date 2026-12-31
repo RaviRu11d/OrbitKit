@@ -12,7 +12,7 @@ import {
 } from "../src/utils/viewState";
 
 const ROUTES: readonly ViewRoute[] = [
-  "#/", "#/fits", "#/tables", "#/parquet", "#/votable",
+  "#/", "#/fits", "#/tables", "#/parquet", "#/votable", "#/geotiff", "#/hdf5",
 ];
 const THEMES: readonly ViewTheme[] = ["dark", "light"];
 
@@ -33,6 +33,12 @@ describe("view-state hash encoding", () => {
     expect(encodeViewStateHash({ version: 1, route: "#/votable", theme: "dark" })).toBe(
       "#/votable?theme=dark",
     );
+    expect(encodeViewStateHash({ version: 1, route: "#/geotiff", theme: "light" })).toBe(
+      "#/geotiff?theme=light",
+    );
+    expect(encodeViewStateHash({ version: 1, route: "#/hdf5", theme: "dark" })).toBe(
+      "#/hdf5?theme=dark",
+    );
   });
 
   it("round-trips every route and theme through hash encode/decode", () => {
@@ -50,6 +56,8 @@ describe("view-state hash encoding", () => {
     expect(decodeViewStateHash("#/fits")).toEqual({ route: "#/fits" });
     expect(decodeViewStateHash("#/tables/")).toEqual({ route: "#/tables" });
     expect(decodeViewStateHash("#/parquet/")).toEqual({ route: "#/parquet" });
+    expect(decodeViewStateHash("#/geotiff")).toEqual({ route: "#/geotiff" });
+    expect(decodeViewStateHash("#/hdf5/")).toEqual({ route: "#/hdf5" });
     expect(decodeViewStateHash("#/votable?theme=light")).toEqual({
       route: "#/votable",
       theme: "light",
@@ -108,8 +116,8 @@ describe("view-state JSON serialize/parse", () => {
     expect(parseViewStateJson(json)).toEqual({ ok: true, state });
   });
 
-  it("accepts the Parquet and VOTable tool routes", () => {
-    for (const route of ["#/parquet", "#/votable"] as const) {
+  it("accepts the newer tool routes", () => {
+    for (const route of ["#/parquet", "#/votable", "#/geotiff", "#/hdf5"] as const) {
       const state: OrbitKitViewState = { version: 1, route, theme: "dark" };
       expect(parseViewStateJson(serializeViewStateJson(state))).toEqual({ ok: true, state });
     }

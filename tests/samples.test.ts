@@ -14,29 +14,24 @@ import { parseVotableBlob, readVotableNumericColumn } from "../src/parsers/votab
 import { parseWcs, pixelToSky } from "../src/utils/wcs";
 
 const SAMPLE_NAMES = ["starfield_wcs.fits", "kepler_lightcurve.fits", "gaia_catalog.csv",
-  "asteroid_taxonomy.ecsv", "gaia_nearby.parquet", "vizier_clusters.vot"] as const;
+  "asteroid_taxonomy.ecsv", "gaia_nearby.parquet", "vizier_clusters.vot",
+  "crater_dem.tif", "solar_cube.h5"] as const;
 
-function samplePath(name: string): string {
-  return fileURLToPath(new URL(`../public/samples/${name}`, import.meta.url));
-}
-
-function sampleBlob(name: string): Blob {
-  return new Blob([readFileSync(samplePath(name))]);
-}
+const samplePath = (name: string): string => fileURLToPath(new URL(`../public/samples/${name}`, import.meta.url));
+const sampleBlob = (name: string): Blob => new Blob([readFileSync(samplePath(name))]);
 
 describe("bundled sample datasets", () => {
   it("stays within the offline cache budget", () => {
     const total = SAMPLE_NAMES.reduce((sum, name) => sum + statSync(samplePath(name)).size, 0);
     expect(total).toBeLessThanOrEqual(100 * 1024);
-    expect(statSync(samplePath("gaia_nearby.parquet")).size).toBeLessThanOrEqual(15 * 1024);
-    expect(statSync(samplePath("vizier_clusters.vot")).size).toBeLessThanOrEqual(15 * 1024);
+    for (const name of ["gaia_nearby.parquet", "vizier_clusters.vot", "crater_dem.tif", "solar_cube.h5"]) expect(statSync(samplePath(name)).size, name).toBeLessThanOrEqual(15 * 1024);
   });
 
-  it("routes all six samples cleanly to their live tools", async () => {
+  it("routes all eight samples cleanly to their live tools", async () => {
     const expected: Record<(typeof SAMPLE_NAMES)[number], [string, string]> = {
-      "starfield_wcs.fits": ["FITS", "fits"], "kepler_lightcurve.fits": ["FITS", "fits"],
-      "gaia_catalog.csv": ["CSV", "tables"], "asteroid_taxonomy.ecsv": ["ECSV", "tables"],
-      "gaia_nearby.parquet": ["PARQUET", "parquet"], "vizier_clusters.vot": ["VOTABLE", "votable"],
+      "starfield_wcs.fits": ["FITS", "fits"], "kepler_lightcurve.fits": ["FITS", "fits"], "gaia_catalog.csv": ["CSV", "tables"],
+      "asteroid_taxonomy.ecsv": ["ECSV", "tables"], "gaia_nearby.parquet": ["PARQUET", "parquet"], "vizier_clusters.vot": ["VOTABLE", "votable"],
+      "crater_dem.tif": ["GEOTIFF", "geotiff"], "solar_cube.h5": ["HDF5", "hdf5"],
     };
     for (const name of SAMPLE_NAMES) {
       const file = new File([new Uint8Array(readFileSync(samplePath(name)))], name);
@@ -266,8 +261,11 @@ describe("bundled sample datasets", () => {
     const brace = /\{([^}]*)\}/.exec(patterns?.[1] ?? "");
     expect(brace).not.toBeNull();
     const extensions = (brace?.[1] ?? "").split(",").map((ext) => ext.trim());
-    for (const ext of ["fits", "csv", "ecsv", "parquet", "vot"]) {
+    for (const ext of ["fits", "csv", "ecsv", "parquet", "vot", "tif", "h5"]) {
       expect(extensions).toContain(ext);
+    }
+    for (const name of SAMPLE_NAMES) {
+      expect(extensions).toContain(name.slice(name.lastIndexOf(".") + 1));
     }
   });
 });

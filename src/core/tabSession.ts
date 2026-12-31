@@ -34,6 +34,7 @@ export interface TabSession {
   rendered: boolean;
   selectedHdu: number;
   scroll: ScrollSnapshot[];
+  reportError(message: string): void;
 }
 
 export interface TabSessionHooks {
@@ -102,6 +103,11 @@ export function createTabSession(
     rendered: false,
     selectedHdu: 0,
     scroll: [],
+    reportError: (message) => {
+      if (ref.session === null) return;
+      ref.session.error = message;
+      hooks.onError(ref.session, message);
+    },
   };
   ref.session = session;
   return session;
@@ -180,11 +186,13 @@ export function renderTabResult(session: TabSession, info: FormatInfo): void {
   if (info.hierarchyError) {
     session.hduView.clear();
     showTabMessage(session, "File identified, but HDF5/NetCDF parsing failed.");
+    session.reportError(info.hierarchyError);
     return;
   }
   if (info.fitsError) {
     session.hduView.clear();
     showTabMessage(session, "File identified, but FITS parsing failed.");
+    session.reportError(info.fitsError);
     return;
   }
   if (info.geotiff) {
@@ -194,6 +202,7 @@ export function renderTabResult(session: TabSession, info: FormatInfo): void {
   if (info.geotiffError) {
     session.hduView.clear();
     showTabMessage(session, "File identified, but GeoTIFF parsing failed.");
+    session.reportError(info.geotiffError);
     return;
   }
   if (info.fits) {

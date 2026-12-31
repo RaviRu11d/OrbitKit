@@ -1121,13 +1121,15 @@ body {
   list-style: none;
 }
 .tool-badge {
+  max-width: 100%;
   padding: 1px 7px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--pane-bg);
   color: var(--text-muted);
   font-size: 11px;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .tool-card-quick {
@@ -1150,6 +1152,7 @@ body {
   gap: 4px;
 }
 .tool-sample-chip {
+  max-width: 100%;
   padding: 2px 8px;
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -1158,6 +1161,8 @@ body {
   font: inherit;
   font-size: 12px;
   text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 .tool-sample-chip:hover:not(:disabled),
@@ -1177,31 +1182,6 @@ body {
 }
 .tool-open-btn:hover,
 .tool-open-btn:focus-visible { border-color: var(--accent); color: var(--accent); }
-
-.home-upcoming {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 2px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-.upcoming-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.upcoming-pill {
-  padding: 1px 8px;
-  border: 1px dashed var(--border);
-  border-radius: 999px;
-  color: var(--text-muted);
-  font-size: 12px;
-  user-select: none;
-}
 
 /* Tool launch view (#/fits, #/tables) before a file is opened */
 .tool-launch { gap: 12px; }
@@ -2101,11 +2081,35 @@ body {
   flex: 1 1 0;
 }
 
-/* Task 3.3: balanced 2x2 Dashboard tool grid, collapses under 720px */
-.home-tools {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+/* Six-tool Dashboard adapts to the center pane, not viewport width. */
+.home-view {
+  container-type: inline-size;
+  container-name: home;
 }
-@media (max-width: 720px) {
+.home-view.home-dashboard {
+  max-width: 1040px;
+}
+.home-tools {
+  min-width: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.home-tool-card,
+.tool-card-top,
+.tool-card-badges,
+.tool-card-chips {
+  min-width: 0;
+  max-width: 100%;
+}
+.tool-card,
+.home-tool-card {
+  min-width: 0;
+}
+@container home (max-width: 720px) {
+  .home-tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container home (max-width: 480px) {
   .home-tools {
     grid-template-columns: 1fr;
   }

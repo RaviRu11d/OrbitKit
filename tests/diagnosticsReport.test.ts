@@ -1,32 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
-  browserSummary,
-  createDiagnosticSnapshot,
-  extractExtension,
-  formatBugReport,
-  formatByteSize,
-  getTroubleshootingHints,
-  redactFileName,
-  type DiagnosticSnapshot,
+  browserSummary, createDiagnosticSnapshot, extractExtension, formatBugReport,
+  formatByteSize, getTroubleshootingHints, redactFileName, type DiagnosticSnapshot,
 } from "../src/utils/diagnosticsReport";
 
-const CHROME_UA =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
-  "Chrome/126.0.0.0 Safari/537.36";
+const CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
 function baseSnapshot(patch: Partial<DiagnosticSnapshot> = {}): DiagnosticSnapshot {
   return {
-    extension: ".fits",
-    byteSize: 1024,
-    format: "FITS",
-    routerReason: 'head starts with ASCII "SIMPLE  ="',
-    errorMessage: "FITS image data is truncated",
-    activeRoute: "#/fits",
-    online: true,
-    browser: "Chrome 126 on Windows",
-    ...patch,
+    extension: ".fits", byteSize: 1024, format: "FITS",
+    routerReason: 'head starts with ASCII "SIMPLE  ="', errorMessage: "FITS image data is truncated",
+    activeRoute: "#/fits", online: true, browser: "Chrome 126 on Windows", ...patch,
   };
 }
+const hintsFor = (patch: Partial<DiagnosticSnapshot> = {}): string =>
+  getTroubleshootingHints(baseSnapshot(patch)).join(" ");
 
 describe("extension extraction", () => {
   it("returns lowercase compound and simple extensions without paths", () => {
@@ -54,22 +42,16 @@ describe("redaction and zero-data snapshots", () => {
   it("drops raw file names and contents from the diagnostic snapshot", () => {
     const fileName = "secret target (v2)+[x].fits.gz";
     const snapshot = createDiagnosticSnapshot({
-      fileName,
-      fileSize: 2048,
-      format: "FITS",
+      fileName, fileSize: 2048, format: "FITS",
       routerReason: `name "${fileName}" ends in .fits.gz`,
       errorMessage: `Failed to decompress gzip file "${fileName}": checksum mismatch`,
-      activeRoute: "#/fits?theme=light",
-      online: false,
-      userAgent: CHROME_UA,
+      activeRoute: "#/fits?theme=light", online: false, userAgent: CHROME_UA,
     });
-    expect(snapshot.extension).toBe(".fits.gz");
-    expect(snapshot.byteSize).toBe(2048);
-    expect(snapshot.browser).toBe("Chrome 126 on Windows");
-    expect(snapshot.online).toBe(false);
+    expect(snapshot).toMatchObject({
+      extension: ".fits.gz", byteSize: 2048, browser: "Chrome 126 on Windows", online: false,
+    });
     const report = formatBugReport(snapshot);
     expect(report).not.toContain("secret target");
-    expect(report).not.toContain("secret target (v2)+[x].fits.gz");
     expect(report).toContain("<file>");
     expect(report).toContain("Extension: .fits.gz");
     expect(report).toContain("Network: offline");
@@ -77,25 +59,16 @@ describe("redaction and zero-data snapshots", () => {
 
   it("handles missing data and whitespace-only text safely", () => {
     const snapshot = createDiagnosticSnapshot({
-      fileName: null,
-      fileSize: Number.NaN,
-      format: "  ",
-      routerReason: null,
-      errorMessage: "   ",
-      online: null,
+      fileName: null, fileSize: Number.NaN, format: "  ",
+      routerReason: null, errorMessage: "   ", online: null,
     });
-    expect(snapshot.extension).toBe("(none)");
-    expect(snapshot.byteSize).toBe(0);
-    expect(snapshot.format).toBe("(none)");
-    expect(snapshot.online).toBe(true);
-    expect(snapshot.browser).toBe("Unknown browser");
+    expect(snapshot).toMatchObject({
+      extension: "(none)", byteSize: 0, format: "(none)", online: true, browser: "Unknown browser",
+    });
   });
 
   it("caps very long messages", () => {
-    const snapshot = createDiagnosticSnapshot({
-      fileName: "a.fits",
-      routerReason: "r".repeat(900),
-    });
+    const snapshot = createDiagnosticSnapshot({ fileName: "a.fits", routerReason: "r".repeat(900) });
     expect(snapshot.routerReason.length).toBeLessThanOrEqual(501);
     expect(snapshot.routerReason.endsWith("…")).toBe(true);
   });
@@ -104,14 +77,9 @@ describe("redaction and zero-data snapshots", () => {
 describe("browser summary", () => {
   it("recognizes common browsers and operating systems", () => {
     expect(browserSummary(CHROME_UA)).toBe("Chrome 126 on Windows");
-    expect(
-      browserSummary("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/17.4 Safari/605.1.15"),
-    ).toBe("Safari 17 on macOS");
-    expect(browserSummary("Mozilla/5.0 (X11; Linux x86_64; rv:127.0) Gecko/20100101 Firefox/127.0"))
-      .toBe("Firefox 127 on Linux");
-    expect(
-      browserSummary("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0 Edg/126.0"),
-    ).toBe("Edge 126 on Windows");
+    expect(browserSummary("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/17.4 Safari/605.1.15")).toBe("Safari 17 on macOS");
+    expect(browserSummary("Mozilla/5.0 (X11; Linux x86_64; rv:127.0) Gecko/20100101 Firefox/127.0")).toBe("Firefox 127 on Linux");
+    expect(browserSummary("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0 Edg/126.0")).toBe("Edge 126 on Windows");
     expect(browserSummary("CustomAgent/1.0")).toBe("Unknown browser");
     expect(browserSummary("")).toBe("Unknown browser");
   });
@@ -119,52 +87,103 @@ describe("browser summary", () => {
 
 describe("troubleshooting hints", () => {
   it("matches the 512 MiB gzip decompression cap", () => {
-    const snapshot = baseSnapshot({
-      extension: ".fits.gz",
-      byteSize: 600 * 1024 * 1024,
-      errorMessage: "Gzip file exceeds the 536870912-byte decompressed size limit.",
-    });
-    expect(getTroubleshootingHints(snapshot).join(" ")).toMatch(/512 MiB cap/);
-    const smallCapped = baseSnapshot({
-      extension: ".fits.gz",
-      errorMessage: "Gzip file exceeds the 536870912-byte decompressed size limit.",
-    });
-    expect(getTroubleshootingHints(smallCapped).join(" ")).toMatch(/decompressed in memory/);
+    const capped = { extension: ".fits.gz", errorMessage: "Gzip file exceeds the 536870912-byte decompressed size limit." };
+    expect(hintsFor({ ...capped, byteSize: 600 * 1024 * 1024 })).toMatch(/512 MiB cap/);
+    expect(hintsFor(capped)).toMatch(/decompressed in memory/);
   });
 
   it("matches tile-compressed .fits.fz files and ZIMAGE notices", () => {
-    expect(
-      getTroubleshootingHints(baseSnapshot({ extension: ".fits.fz", errorMessage: "" })).join(" "),
-    ).toMatch(/Tile-compressed FITS/);
-    expect(
-      getTroubleshootingHints(
-        baseSnapshot({ errorMessage: "Image HDU is tile-compressed (ZIMAGE = T)" }),
-      ).join(" "),
-    ).toMatch(/Tile-compressed FITS/);
+    expect(hintsFor({ extension: ".fits.fz", errorMessage: "" })).toMatch(/Tile-compressed FITS/);
+    expect(hintsFor({ errorMessage: "Image HDU is tile-compressed (ZIMAGE = T)" })).toMatch(/Tile-compressed FITS/);
   });
 
   it("matches missing ECSV headers", () => {
-    const snapshot = baseSnapshot({
-      extension: ".ecsv",
-      format: "ECSV",
+    expect(hintsFor({
+      extension: ".ecsv", format: "ECSV",
       routerReason: "file name ends in .ecsv but first line does not declare # %ECSV",
       errorMessage: 'Not an ECSV file: the first line must start with "# %ECSV <version>"',
-    });
-    expect(getTroubleshootingHints(snapshot).join(" ")).toMatch(/# %ECSV 1\.0/);
+    })).toMatch(/# %ECSV 1\.0/);
   });
 
-  it("matches unsupported formats from format, extension, or reason", () => {
-    for (const snapshot of [
-      baseSnapshot({ extension: ".h5", format: "HDF5", errorMessage: "" }),
-      baseSnapshot({ extension: ".tif", format: "GEOTIFF", errorMessage: "" }),
-      baseSnapshot({
-        format: "UNKNOWN",
-        errorMessage: "unsupported file format",
-      }),
+  it("gives GeoTIFF codec advice without calling the file corrupt", () => {
+    for (const codec of ["LERC", "ZSTD", "WebP", "JPEG (old-style)"]) {
+      const hints = hintsFor({
+        extension: ".tif", format: "GEOTIFF",
+        errorMessage: `Compression "${codec}" is not supported by the built-in TIFF decoder.`,
+      });
+      expect(hints, codec).toMatch(/LERC, Zstandard, WebP, or old-style JPEG/);
+      expect(hints, codec).toMatch(/Deflate, LZW, PackBits, or no compression/);
+      expect(hints, codec).not.toMatch(/truncated or corrupt|not supported yet/i);
+    }
+    expect(hintsFor({
+      extension: ".geotiff", format: "UNKNOWN", errorMessage: "Compression LERC is not supported",
+    })).toMatch(/built-in decoder cannot read/);
+  });
+
+  it("matches truncated and corrupt TIFF/GeoTIFF errors by format or extension", () => {
+    for (const error of [
+      "TIFF contains no image directories.",
+      "TIFF image directory 0 not found.",
+      "Could not decode IFD 0, Band 1: decoded raster is incomplete.",
+      "Truncated TIFF header: unexpected end of file",
     ]) {
-      const hints = getTroubleshootingHints(snapshot).join(" ");
-      expect(hints).toMatch(/not supported yet/);
-      expect(hints).toMatch(/Parquet, or VOTable/);
+      const hints = hintsFor({ extension: ".tiff", format: "GEOTIFF", errorMessage: error });
+      expect(hints, error).toMatch(/TIFF\/GeoTIFF may be truncated or corrupt/);
+      expect(hints, error).not.toMatch(/not supported yet|built-in decoder cannot read/);
+    }
+  });
+
+  it("matches HDF5 LZF/SZIP filter and compound-dataset limitations", () => {
+    for (const name of ["LZF", "SZIP"]) {
+      const hints = hintsFor({
+        extension: ".h5", format: "HDF5",
+        errorMessage: `Dataset "/x" uses the unsupported HDF5 filter ${name} (id 32000).`,
+      });
+      expect(hints, name).toMatch(/LZF or SZIP filter/);
+      expect(hints, name).not.toMatch(/truncated or corrupt/i);
+    }
+    const compound = hintsFor({
+      extension: ".h5", format: "HDF5",
+      errorMessage: "Compound datasets are not supported by jsfive 0.4.2.",
+    });
+    expect(compound).toMatch(/Compound HDF5 datasets are listed/);
+    expect(compound).not.toMatch(/truncated or corrupt|LZF or SZIP/i);
+  });
+
+  it("matches the 256 MiB file cap and 16M-element dataset cap", () => {
+    const fileHints = hintsFor({
+      extension: ".nc", format: "HDF5", byteSize: 300 * 1024 * 1024,
+      errorMessage: "File is too large for in-memory HDF5/NetCDF parsing.",
+    });
+    expect(fileHints).toMatch(/256 MiB file cap/);
+    expect(fileHints).toMatch(/16M-element dataset cap/);
+    const elementHints = hintsFor({
+      extension: ".h5", format: "HDF5",
+      errorMessage: 'Dataset "/cube" is too large to decode in memory (17,000,000 elements; limit 16,000,000).',
+    });
+    expect(elementHints).toMatch(/16M-element dataset cap/);
+    expect(elementHints).not.toMatch(/truncated or corrupt/i);
+  });
+
+  it("matches corrupt/truncated HDF5 and NetCDF-3 files by format or extension", () => {
+    for (const [extension, format, errorMessage] of [
+      [".h5", "HDF5", "Could not read HDF5 file: the file is corrupt, truncated, or uses an unsupported HDF5 feature"],
+      [".nc", "UNKNOWN", "NetCDF-3 superblock is truncated"],
+      [".hdf5", "HDF5", "invalid HDF5 header"],
+    ]) {
+      const hints = hintsFor({ extension, format, errorMessage });
+      expect(hints, errorMessage).toMatch(/HDF5\/NetCDF file may be truncated or corrupt/);
+      expect(hints, errorMessage).not.toMatch(/not supported yet/i);
+    }
+  });
+
+  it("no longer reports any planned or unimplemented format", () => {
+    for (const patch of [
+      { extension: ".h5", format: "HDF5", errorMessage: "" },
+      { extension: ".tif", format: "GEOTIFF", errorMessage: "" },
+      { format: "UNKNOWN", errorMessage: "unsupported file format" },
+    ]) {
+      expect(hintsFor(patch)).not.toMatch(/not supported yet|planned next|Parquet, or VOTable/i);
     }
   });
 
@@ -175,105 +194,61 @@ describe("troubleshooting hints", () => {
       "Truncated Parquet file: metadata length is out of bounds.",
       "Corrupt Parquet metadata: could not read footer",
     ]) {
-      const snapshot = baseSnapshot({
-        extension: ".parquet",
-        format: "PARQUET",
-        errorMessage: error,
-      });
-      const hints = getTroubleshootingHints(snapshot).join(" ");
+      const hints = hintsFor({ extension: ".parquet", format: "PARQUET", errorMessage: error });
       expect(hints, error).toMatch(/truncated or corrupt/);
       expect(hints, error).not.toMatch(/not supported yet/);
     }
-    const magicOnly = baseSnapshot({
-      extension: ".pq",
-      format: "UNKNOWN",
-      errorMessage: "missing PAR1 header magic",
-    });
-    expect(getTroubleshootingHints(magicOnly).join(" ")).toMatch(/truncated or corrupt/);
+    expect(hintsFor({
+      extension: ".pq", format: "UNKNOWN", errorMessage: "missing PAR1 header magic",
+    })).toMatch(/truncated or corrupt/);
   });
 
   it("matches VOTable XML, tag, parse, FITS, and gzip errors by format/extension", () => {
-    for (const snapshot of [
-      baseSnapshot({
-        extension: ".vot",
-        format: "VOTABLE",
-        errorMessage: "XML parse error: mismatched closing tag </RESOURCE>",
-      }),
-      baseSnapshot({
-        extension: ".xml",
-        format: "VOTABLE",
-        errorMessage: "Unexpected end of XML input while parsing root element",
-      }),
-      baseSnapshot({
-        extension: ".votable",
-        format: "VOTABLE",
-        errorMessage: 'Table "stars": VOTable <FITS> data is not supported.',
-      }),
-      baseSnapshot({
-        extension: ".vot",
-        format: "UNKNOWN",
-        errorMessage: "Failed to decompress gzip stream: invalid gzip header",
-      }),
+    for (const [extension, format, errorMessage] of [
+      [".vot", "VOTABLE", "XML parse error: mismatched closing tag </RESOURCE>"],
+      [".xml", "VOTABLE", "Unexpected end of XML input while parsing root element"],
+      [".votable", "VOTABLE", 'Table "stars": VOTable <FITS> data is not supported.'],
+      [".vot", "UNKNOWN", "Failed to decompress gzip stream: invalid gzip header"],
     ]) {
-      const hints = getTroubleshootingHints(snapshot).join(" ");
-      expect(hints, snapshot.errorMessage).toMatch(/truncated or corrupt/);
-      expect(hints, snapshot.errorMessage).not.toMatch(/not supported yet/);
+      const hints = hintsFor({ extension, format, errorMessage });
+      expect(hints, errorMessage).toMatch(/truncated or corrupt/);
+      expect(hints, errorMessage).not.toMatch(/not supported yet/);
     }
   });
 
   it("matches truncated/corrupt files including out-of-bounds reads", () => {
     for (const error of [
-      "FITS image data is truncated",
-      "Unexpected end of gzip stream",
-      "FITS table is corrupt",
-      "Invalid ECSV header YAML",
-      "Range start is out of bounds",
+      "FITS image data is truncated", "Unexpected end of gzip stream", "FITS table is corrupt",
+      "Invalid ECSV header YAML", "Range start is out of bounds",
     ]) {
-      const hints = getTroubleshootingHints(baseSnapshot({ errorMessage: error })).join(" ");
-      expect(hints, error).toMatch(/truncated or corrupt/);
+      expect(hintsFor({ errorMessage: error }), error).toMatch(/truncated or corrupt/);
     }
   });
 
   it("matches the 8-tab cap message", () => {
-    const snapshot = baseSnapshot({
+    expect(hintsFor({
       errorMessage: "You can have up to 8 open files at once. Close a tab to open another file.",
-    });
-    expect(getTroubleshootingHints(snapshot).join(" ")).toMatch(/8 file tabs/);
+    })).toMatch(/8 file tabs/);
   });
 
   it("adds offline advice and falls back when nothing matches", () => {
-    const offline = getTroubleshootingHints(baseSnapshot({ errorMessage: "boom", online: false }));
-    expect(offline.join(" ")).toMatch(/offline/i);
-    const unknown = getTroubleshootingHints(baseSnapshot({ errorMessage: "boom" }));
-    expect(unknown.join(" ")).toMatch(/No known cause matched/);
+    expect(hintsFor({ errorMessage: "boom", online: false })).toMatch(/offline/i);
+    expect(hintsFor({ errorMessage: "boom" })).toMatch(/No known cause matched/);
   });
 });
 
 describe("bug report formatting", () => {
   it("includes structured fields and hints as plain text", () => {
-    const snapshot = baseSnapshot({
-      extension: ".fits",
-      byteSize: 2048,
-      format: "FITS",
-      routerReason: "head starts with SIMPLE",
-      errorMessage: "FITS image data is truncated",
-      activeRoute: "#/fits",
-      online: true,
+    const report = formatBugReport(baseSnapshot({
+      extension: ".fits", byteSize: 2048, format: "FITS", routerReason: "head starts with SIMPLE",
+      errorMessage: "FITS image data is truncated", activeRoute: "#/fits", online: true,
       browser: "Firefox 127 on Linux",
-    });
-    const report = formatBugReport(snapshot);
+    }));
     expect(report.split("\n")).toEqual([
-      "OrbitKit diagnostics report (zero-data)",
-      "Extension: .fits",
-      "Size: 2.0 KB (2048 bytes)",
-      "Detected format: FITS",
-      "Router reason: head starts with SIMPLE",
-      "Error: FITS image data is truncated",
-      "Active route: #/fits",
-      "Network: online",
-      "Browser: Firefox 127 on Linux",
-      "",
-      "What to try:",
+      "OrbitKit diagnostics report (zero-data)", "Extension: .fits", "Size: 2.0 KB (2048 bytes)",
+      "Detected format: FITS", "Router reason: head starts with SIMPLE",
+      "Error: FITS image data is truncated", "Active route: #/fits", "Network: online",
+      "Browser: Firefox 127 on Linux", "", "What to try:",
       "- The file may be truncated or corrupt. Re-download or re-export it and confirm the copy finished completely.",
     ]);
   });

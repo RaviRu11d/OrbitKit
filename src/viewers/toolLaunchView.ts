@@ -118,6 +118,8 @@ const DROP_TITLES: Record<ToolId, string> = {
   tables: "Drop an ECSV, CSV, or TSV file here",
   parquet: "Drop a Parquet file here",
   votable: "Drop a VOTable file here",
+  geotiff: "Drop a GeoTIFF file here",
+  hdf5: "Drop an HDF5 / NetCDF file here",
 };
 
 const PICK_LABELS: Record<ToolId, string> = {
@@ -125,6 +127,8 @@ const PICK_LABELS: Record<ToolId, string> = {
   tables: "Open ECSV / CSV file…",
   parquet: "Open Parquet file…",
   votable: "Open VOTable file…",
+  geotiff: "Open GeoTIFF file…",
+  hdf5: "Open HDF5 / NetCDF file…",
 };
 
 export interface ToolLaunchOptions {

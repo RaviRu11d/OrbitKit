@@ -123,41 +123,28 @@ function votableInfo(fileName: string): FormatInfo {
   };
 }
 function geotiffInfo(fileName: string): FormatInfo {
-  return {
-    format: "GEOTIFF",
-    reason: "head starts with TIFF magic II*\\0",
-    fileName,
-    fileSize: 2048,
-    geotiff: {
-      isGeoTiff: true,
-      bands: 4,
-      ifds: [{ index: 0, samplesPerPixel: 3 }, { index: 1, samplesPerPixel: 1 }],
-    } as unknown as NonNullable<FormatInfo["geotiff"]>,
-  };
+  const geotiff = {
+    isGeoTiff: true, bands: 4,
+    ifds: [{ index: 0, samplesPerPixel: 3 }, { index: 1, samplesPerPixel: 1 }],
+  } as unknown as NonNullable<FormatInfo["geotiff"]>;
+  return { format: "GEOTIFF", reason: "head starts with TIFF magic II*\\0", fileName, fileSize: 2048, geotiff };
 }
 function hierarchyInfo(
   format: "HDF5" | "NETCDF-3" | "NETCDF-4", fileName: string, groupCount = 2, datasetCount = 3,
 ): FormatInfo {
+  const root = { name: "/", path: "/", attributes: [], children: [] };
   return {
-    format: format === "HDF5" ? "HDF5" : "NETCDF3",
-    reason: "hierarchy magic",
-    fileName,
-    fileSize: 2048,
-    hierarchy: {
-      format, groupCount, datasetCount,
-      root: { name: "/", path: "/", attributes: [], children: [] },
-    },
+    format: format === "HDF5" ? "HDF5" : "NETCDF3", reason: "hierarchy magic", fileName, fileSize: 2048,
+    hierarchy: { format, groupCount, datasetCount, root },
   };
 }
-function createSession(id: string, info: FormatInfo): TabSession {
-  const session = createTabSession(id, makePanes(), { onError: () => {} });
+function createSession(id: string, info: FormatInfo, onError: (message: string) => void = () => {}): TabSession {
+  const session = createTabSession(id, makePanes(), { onError: (_session, message) => onError(message) });
   session.info = info;
   renderTabResult(session, info);
   return session;
 }
-function viewerMessage(session: TabSession): string {
-  return (session.viewerHost as unknown as FakeElement).children[0]?.textContent ?? "";
-}
+const viewerMessage = (session: TabSession): string => (session.viewerHost as unknown as FakeElement).children[0]?.textContent ?? "";
 
 beforeEach(() => {
   mockViews.length = 0;
@@ -198,6 +185,17 @@ describe("tabSession GeoTIFF routing", () => {
     expect(tabFormatLabel(session.info as FormatInfo)).toBe("GEOTIFF");
     expect(tabSummary(session.info as FormatInfo)).toBe("2.0 KB · 2 IFDs · 4 bands");
     expect(session.selectedHdu).toBe(0);
+  });
+  it("reports geotiffError through the error callback with the parser message", () => {
+    const messages: string[] = [];
+    const failed = createSession("tab-g4", {
+      format: "GEOTIFF", reason: "tiff magic", fileName: "broken.tif", fileSize: 10,
+      geotiffError: "invalid TIFF header at offset 4",
+    }, (message) => messages.push(message));
+    expect(mockViews[0].calls).toContain("clear");
+    expect(viewerMessage(failed)).toBe("File identified, but GeoTIFF parsing failed.");
+    expect(messages).toEqual(["invalid TIFF header at offset 4"]);
+    expect(failed.error).toBe("invalid TIFF header at offset 4");
   });
   it("preserves the selected IFD/band entry across tab switches", () => {
     const a = createSession("tab-g2", geotiffInfo("first.tif"));
@@ -269,12 +267,15 @@ describe("tabSession HDF5/NetCDF hierarchy routing", () => {
   it("uses fallback labels without a summary and explains hierarchy failures", () => {
     expect(tabFormatLabel({ format: "HDF5", reason: "", fileName: "x.h5", fileSize: 1 })).toBe("HDF5");
     expect(tabFormatLabel({ format: "NETCDF3", reason: "", fileName: "x.nc", fileSize: 1 })).toBe("NETCDF");
+    const messages: string[] = [];
     const failed = createSession("tab-h4", {
       format: "HDF5", reason: "magic", fileName: "broken.h5", fileSize: 10,
       hierarchyError: "corrupt file",
-    });
+    }, (message) => messages.push(message));
     expect(mockViews[0].calls).toContain("clear");
     expect(viewerMessage(failed)).toBe("File identified, but HDF5/NetCDF parsing failed.");
+    expect(messages).toEqual(["corrupt file"]);
+    expect(failed.error).toBe("corrupt file");
   });
   it("preserves the selected dataset across tab switches", () => {
     const a = createSession("tab-h5", hierarchyInfo("HDF5", "first.h5"));

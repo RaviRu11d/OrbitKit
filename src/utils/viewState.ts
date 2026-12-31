@@ -6,7 +6,8 @@
 import { parseHashRoute } from "../core/toolRegistry";
 
 export const VIEW_STATE_VERSION = 1 as const;
-export type ViewRoute = "#/" | "#/fits" | "#/tables" | "#/parquet" | "#/votable";
+export type ViewRoute =
+  | "#/" | "#/fits" | "#/tables" | "#/parquet" | "#/votable" | "#/geotiff" | "#/hdf5";
 export type ViewTheme = "dark" | "light";
 
 export interface OrbitKitViewState {
@@ -26,7 +27,7 @@ export type ParseViewStateResult =
   | { ok: false; error: string };
 
 export const VIEW_ROUTES: readonly ViewRoute[] = [
-  "#/", "#/fits", "#/tables", "#/parquet", "#/votable",
+  "#/", "#/fits", "#/tables", "#/parquet", "#/votable", "#/geotiff", "#/hdf5",
 ];
 export const VIEW_THEMES: readonly ViewTheme[] = ["dark", "light"];
 export const DEFAULT_VIEW_STATE: OrbitKitViewState = {
@@ -133,7 +134,7 @@ export function parseViewStateJson(raw: string): ParseViewStateResult {
   if (!isViewRoute(record.route)) {
     return {
       ok: false,
-      error: 'Route must be "#/", "#/fits", "#/tables", "#/parquet", or "#/votable".',
+      error: 'Route must be "#/", "#/fits", "#/tables", "#/parquet", "#/votable", "#/geotiff", or "#/hdf5".',
     };
   }
   if (!isViewTheme(record.theme)) {

@@ -16,9 +16,8 @@ export interface DiagnosticInput {
 
 const MAX_TEXT = 500;
 const GZIP_CAP_BYTES = 512 * 1024 * 1024;
+const HIERARCHY_CAP_BYTES = 256 * 1024 * 1024;
 const SIZE_UNITS = ["B", "KB", "MB", "GB", "TB"];
-const UNSUPPORTED_FORMATS = new Set(["HDF5", "NETCDF3", "GEOTIFF"]);
-const UNSUPPORTED_EXTS = [".hdf5", ".h5", ".he5", ".nc", ".nc4", ".cdf", ".tif", ".tiff"];
 
 /** Lowercase extension; keeps compound FITS suffixes like `.fits.gz`/`.fits.fz`. */
 export function extractExtension(fileName: string): string {
@@ -97,7 +96,12 @@ export function formatByteSize(bytes: number): string {
 const HINT_GZIP_CAP = "Gzipped FITS is decompressed in memory with a 512 MiB cap. For larger files, decompress locally and open the .fits file.";
 const HINT_TILE_FZ = "Tile-compressed FITS (.fits.fz) images are not decoded yet. Open an uncompressed FITS file, or inspect its tables in the FITS Inspector.";
 const HINT_ECSV = "ECSV files must start with a `# %ECSV 1.0` header line. Add the header or open the file as plain CSV if it has no metadata.";
-const HINT_UNSUPPORTED = "HDF5/NetCDF and GeoTIFF are not supported yet. Convert the file to FITS, ECSV, CSV, TSV, Parquet, or VOTable first.";
+const HINT_GEOTIFF_CODEC = "This GeoTIFF uses a compression codec that OrbitKit's built-in decoder cannot read (LERC, Zstandard, WebP, or old-style JPEG). Re-export it with Deflate, LZW, PackBits, or no compression.";
+const HINT_GEOTIFF_CORRUPT = "The TIFF/GeoTIFF may be truncated or corrupt. Re-export or re-download it and confirm the copy finished completely.";
+const HINT_HDF5_FILTER = "This HDF5 dataset uses an LZF or SZIP filter that OrbitKit's pure-JS reader does not support. Re-save it without LZF/SZIP (uncompressed or with gzip/Deflate) and try again.";
+const HINT_HDF5_COMPOUND = "Compound HDF5 datasets are listed in the tree but are not decoded by the pure-JS reader. Convert the dataset to simple numeric or string columns, or export it as CSV or Parquet.";
+const HINT_HIERARCHY_SIZE = "HDF5 and NetCDF files are loaded in memory with a 256 MiB file cap and a 16M-element dataset cap. Open a smaller file, or slice and re-save the dataset before opening it.";
+const HINT_HIERARCHY_CORRUPT = "The HDF5/NetCDF file may be truncated or corrupt. Re-export or re-download it and confirm the copy finished completely.";
 const HINT_CORRUPT = "The file may be truncated or corrupt. Re-download or re-export it and confirm the copy finished completely.";
 const HINT_TABS = "OrbitKit keeps up to 8 file tabs open at once. Close a tab, then open the file again.";
 const HINT_OFFLINE = "You appear to be offline. Local files still open on this device; bundled samples need a connection unless already cached.";
@@ -111,20 +115,36 @@ export function getTroubleshootingHints(snapshot: DiagnosticSnapshot): string[] 
   const add = (hint: string): void => { if (!hints.includes(hint)) hints.push(hint); };
   const isParquet = format === "PARQUET" || ext === ".parquet" || ext === ".pq";
   const isVotable = format === "VOTABLE" || ext === ".vot" || ext === ".votable" || ext === ".xml";
+  const isGeoTiff = format === "GEOTIFF" || ext === ".tif" || ext === ".tiff" || ext === ".geotiff";
+  const isHierarchy = format === "HDF5" || format === "NETCDF3" ||
+    [".h5", ".hdf5", ".he5", ".nc", ".nc4", ".cdf"].includes(ext);
   if (/up to 8 open files|8 open files|close a tab/.test(text)) add(HINT_TABS);
   const gzipExt = ext === ".fits.gz" || ext === ".fit.gz" || ext === ".fts.gz";
   if (gzipExt && (snapshot.byteSize > GZIP_CAP_BYTES || /512|decompress|gzip|too large|size limit|cap/.test(text))) add(HINT_GZIP_CAP);
   if (ext === ".fits.fz" || ext === ".fit.fz" || ext === ".fts.fz" || /tile[- ]?compress|zimage|ztile/.test(text)) add(HINT_TILE_FZ);
   if ((ext === ".ecsv" || format === "ECSV") && /ecsv|header|missing|# %|first line/.test(text)) add(HINT_ECSV);
-  const unsupportedText = /geotiff|hdf5|netcdf|not supported|unsupported/.test(text);
-  if (UNSUPPORTED_FORMATS.has(format) || UNSUPPORTED_EXTS.includes(ext) ||
-      (!isParquet && !isVotable && unsupportedText)) add(HINT_UNSUPPORTED);
+  const geoTiffCodec = isGeoTiff && /compression|codec|decoder|not supported|unsupported/.test(text) &&
+    /lerc|zstd|zstandard|webp|old[- ]style|jpeg \(old-style\)/.test(text);
+  if (geoTiffCodec) add(HINT_GEOTIFF_CODEC);
+  const geoTiffCorrupt = isGeoTiff &&
+    /truncat|corrupt|unexpected end|eof|premature|malformed|not a valid|invalid|out of bounds|no image directories|ifd.*not found|not found in ifd|incomplete|tiff|bigtiff/.test(text);
+  if (!geoTiffCodec && geoTiffCorrupt) add(HINT_GEOTIFF_CORRUPT);
+  const filterError = isHierarchy && /lzf|szip|unsupported hdf5 filter|optional filters|filter pipeline/.test(text);
+  if (filterError) add(HINT_HDF5_FILTER);
+  const compoundError = isHierarchy && /compound/.test(text);
+  if (compoundError) add(HINT_HDF5_COMPOUND);
+  const sizeError = isHierarchy && (snapshot.byteSize > HIERARCHY_CAP_BYTES ||
+    /too large|size limit|in-memory|elements?.*limit|limit.*elements?|16,000,000/.test(text));
+  if (sizeError) add(HINT_HIERARCHY_SIZE);
+  const hierarchyCorrupt = isHierarchy &&
+    /truncat|corrupt|unexpected end|eof|premature|malformed|not a valid|invalid|out of bounds|unsupported hdf5 feature|cdf|superblock|header/.test(text);
+  if (!filterError && !compoundError && !sizeError && hierarchyCorrupt) add(HINT_HIERARCHY_CORRUPT);
   const corruptText = /truncat|corrupt|unexpected end|eof|premature|malformed|not a valid|invalid|out of bounds/.test(text);
   const parquetError = isParquet &&
     /par1|parquet|footer|magic|metadata|too small|truncat|corrupt|out of bounds|eof|unexpected end|invalid/.test(text);
   const votableError = isVotable &&
     /votable|xml|tag|parse|syntax|root|fits|gzip|base64|stream|decod|compress|truncat|corrupt|out of bounds|unexpected|malformed|invalid|expected/.test(text);
-  if (corruptText || parquetError || votableError) add(HINT_CORRUPT);
+  if (!isGeoTiff && !isHierarchy && (corruptText || parquetError || votableError)) add(HINT_CORRUPT);
   if (!snapshot.online) add(HINT_OFFLINE);
   if (hints.length === 0) add(HINT_FALLBACK);
   return hints;

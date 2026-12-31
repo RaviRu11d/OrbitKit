@@ -1,7 +1,7 @@
 /**
  * Hybrid Dashboard + tool launch views for OrbitKit: bundled example
  * datasets, universal file drop / open entry points, live tool cards,
- * a non-clickable roadmap strip, and local-only status. DOM is created with
+ * an optional roadmap strip, and local-only status. DOM is created with
  * createElement + textContent only.
  */
 import {
@@ -78,7 +78,7 @@ function createDashboard(
   controller: AbortController,
   cleanups: Array<() => void>,
 ): { element: HTMLElement; dropzone: HTMLElement } {
-  const root = make("section", "home-view");
+  const root = make("section", "home-view home-dashboard");
   root.setAttribute("aria-labelledby", "home-title");
 
   const hero = make("div", "home-hero");
@@ -110,7 +110,7 @@ function createDashboard(
     make(
       "p",
       "home-drop-title",
-      "Drop any FITS, ECSV, CSV, TSV, Parquet, or VOTable file here",
+      "Drop any FITS, ECSV, CSV, TSV, Parquet, VOTable, GeoTIFF, or HDF5 / NetCDF file here",
     ),
     make("p", "home-drop-hint", "Parsed locally in this browser tab. Nothing is uploaded."),
   );
@@ -145,17 +145,19 @@ function createDashboard(
   }
   toolsSection.append(toolsHead, grid, sampleError);
 
-  const upcoming = make("section", "home-upcoming");
-  upcoming.setAttribute("aria-labelledby", "home-upcoming-title");
-  const upcomingTitle = make("h2", "home-section-title", "Planned next");
-  upcomingTitle.id = "home-upcoming-title";
-  const upcomingList = make("ul", "upcoming-pills");
-  for (const format of UPCOMING_FORMATS) {
-    upcomingList.appendChild(make("li", "upcoming-pill", format));
+  root.append(hero, dropzone, toolsSection);
+  if (UPCOMING_FORMATS.length > 0) {
+    const upcoming = make("section", "home-upcoming");
+    upcoming.setAttribute("aria-labelledby", "home-upcoming-title");
+    const upcomingTitle = make("h2", "home-section-title", "Planned next");
+    upcomingTitle.id = "home-upcoming-title";
+    const upcomingList = make("ul", "upcoming-pills");
+    for (const format of UPCOMING_FORMATS) {
+      upcomingList.appendChild(make("li", "upcoming-pill", format));
+    }
+    upcoming.append(upcomingTitle, upcomingList);
+    root.appendChild(upcoming);
   }
-  upcoming.append(upcomingTitle, upcomingList);
-
-  root.append(hero, dropzone, toolsSection, upcoming);
   return { element: root, dropzone };
 }
 

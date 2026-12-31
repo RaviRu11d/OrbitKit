@@ -189,13 +189,14 @@ async function openFile(file: File): Promise<void> {
     if (session.disposed) return;
     session.info = info;
     extras?.noteInfo(info);
-    if (info.fitsError) session.error = info.fitsError;
+    const loadError = info.fitsError ?? info.geotiffError ?? info.hierarchyError;
+    if (loadError) session.error = loadError;
     const tool = getToolForFormat(info.format as ToolFormat);
     model.update(tab.id, {
       toolId: tool?.id ?? null,
       formatLabel: tabFormatLabel(info),
       summary: tabSummary(info),
-      status: info.fitsError ? 'error' : 'ready',
+      status: loadError ? 'error' : 'ready',
     });
     if (model.activeId() === tab.id) {
       renderTabResult(session, info);

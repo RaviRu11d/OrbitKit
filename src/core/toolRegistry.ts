@@ -5,7 +5,7 @@
  */
 import type { RouteFormat } from "./fileRouter";
 
-export type ToolId = "fits" | "tables" | "parquet" | "votable";
+export type ToolId = "fits" | "tables" | "parquet" | "votable" | "geotiff" | "hdf5";
 /** Route formats plus TSV (tabs are routed as CSV; TSV is a tables alias). */
 export type ToolFormat = RouteFormat | "TSV";
 
@@ -39,8 +39,8 @@ export const TOOLS: readonly ToolSpec[] = [
     route: "#/fits",
     title: "FITS Inspector",
     tagline: "Inspect FITS images, cubes, spectra, headers, WCS, and binary tables.",
-    formats: ["FITS", "GEOTIFF", "HDF5", "NETCDF3"],
-    accept: ".fits,.fit,.fts,.fz,.gz,.tif,.tiff,.geotiff,.h5,.hdf5,.he5,.nc,.nc4",
+    formats: ["FITS"],
+    accept: ".fits,.fit,.fts,.fz,.gz",
     badges: ["2D Images", "3D Cubes", "1D Spectra", "WCS", "Tables", ".fits.gz"],
     samples: [
       {
@@ -126,11 +126,47 @@ export const TOOLS: readonly ToolSpec[] = [
       },
     ],
   },
+  {
+    id: "geotiff",
+    route: "#/geotiff",
+    title: "GeoTIFF Viewer",
+    tagline: "Inspect GeoTIFF terrain bands with CRS coordinates, stretch, colormaps, and NoData masking.",
+    formats: ["GEOTIFF"],
+    accept: ".tif,.tiff,.geotiff",
+    badges: ["EPSG / CRS", "Float32 DEMs", "NoData", "WebGL2 Stretch", "Lon/Lat Hover"],
+    samples: [
+      {
+        id: "crater-dem",
+        label: "Crater DEM (GeoTIFF)",
+        subtitle: "Float32 crater terrain with EPSG:4326 coordinates and NoData cells",
+        fileName: "crater_dem.tif",
+        url: "./samples/crater_dem.tif",
+        mimeType: "image/tiff",
+      },
+    ],
+  },
+  {
+    id: "hdf5",
+    route: "#/hdf5",
+    title: "HDF5 / NetCDF Explorer",
+    tagline: "Browse HDF5 and NetCDF groups, attributes, and datasets as tables, plots, images, or cubes.",
+    formats: ["HDF5", "NETCDF3"],
+    accept: ".h5,.hdf5,.he5,.nc,.nc4",
+    badges: ["Groups & Attrs", "1D Plot / Table", "2D Image", "3D Cube", "NetCDF-3"],
+    samples: [
+      {
+        id: "solar-cube",
+        label: "Solar active region (HDF5)",
+        subtitle: "Nested light curve, 2D image, and 3D wavelength cube with _FillValue",
+        fileName: "solar_cube.h5",
+        url: "./samples/solar_cube.h5",
+        mimeType: "application/x-hdf5",
+      },
+    ],
+  },
 ];
 
-export const UPCOMING_FORMATS: readonly string[] = [
-  "GeoTIFF", "HDF5 / NetCDF",
-];
+export const UPCOMING_FORMATS: readonly string[] = [];
 
 /** Union of every live tool's file-picker extensions, in declaration order. */
 export const ALL_ACCEPTED_EXTENSIONS: string = Array.from(
