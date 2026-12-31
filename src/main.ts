@@ -15,6 +15,10 @@ import { createTabBar } from './viewers/tabBar';
 import { initThemeToggle } from './core/theme';
 import { createShellExtras } from './core/shellExtras';
 import { initPaneLayout } from './core/paneLayout';
+import {
+  commitNavHistory, createTabMru, homeHistoryState, isResolutionActive,
+  parseNavHistoryState, resolveNavigation, routeHistoryState, tabHistoryState,
+} from './core/navHistory';
 import { registerSW } from 'virtual:pwa-register';
 
 interface Layout {
@@ -24,6 +28,7 @@ interface Layout {
   filePicker: HTMLButtonElement;
   fileInput: HTMLInputElement;
   dashboardButton: HTMLButtonElement;
+  topBarHome: HTMLAnchorElement;
   fileTree: HTMLElement;
   viewer: HTMLElement;
   fileInfo: HTMLElement;
@@ -35,30 +40,20 @@ interface Layout {
 
 function getElements(): Layout {
   const ids: Record<keyof Layout, string> = {
-    errorBanner: 'error-banner',
-    errorMessage: 'error-message',
-    errorDismiss: 'error-dismiss',
-    filePicker: 'file-picker',
-    fileInput: 'file-input',
-    dashboardButton: 'dashboard-button',
-    fileTree: 'file-tree',
-    viewer: 'viewer',
-    fileInfo: 'file-info',
-    metadataCards: 'metadata-cards',
-    themeToggle: 'theme-toggle',
-    paletteTrigger: 'command-palette-button',
-    tabBar: 'tab-bar',
+    errorBanner: 'error-banner', errorMessage: 'error-message', errorDismiss: 'error-dismiss',
+    filePicker: 'file-picker', fileInput: 'file-input', dashboardButton: 'dashboard-button',
+    topBarHome: 'top-bar-home', fileTree: 'file-tree', viewer: 'viewer', fileInfo: 'file-info',
+    metadataCards: 'metadata-cards', themeToggle: 'theme-toggle',
+    paletteTrigger: 'command-palette-button', tabBar: 'tab-bar',
   };
   const missing: string[] = [];
   const layout = {} as Record<keyof Layout, HTMLElement>;
   for (const key of Object.keys(ids) as Array<keyof Layout>) {
     const node = document.getElementById(ids[key]);
-    if (node) layout[key] = node as HTMLElement;
+    if (node) layout[key] = node;
     else missing.push(`#${ids[key]}`);
   }
-  if (missing.length > 0) {
-    throw new Error(`Missing layout element${missing.length > 1 ? 's' : ''} ${missing.join(', ')} in index.html`);
-  }
+  if (missing.length > 0) throw new Error(`Missing layout element${missing.length > 1 ? 's' : ''} ${missing.join(', ')} in index.html`);
   return layout as Layout;
 }
 
@@ -70,6 +65,7 @@ const panes: TabHostPanes = {
   cards: layout.metadataCards,
 };
 const model = createTabModel();
+const tabMru = createTabMru();
 const sessions = new Map<string, TabSession>();
 let homeView: HomeView | null = null;
 let homeHost: HTMLElement | null = null;
@@ -116,26 +112,24 @@ function disposeHome(): void {
   homeHost = null;
 }
 
-function syncRouteToActiveTab(): void {
+function syncRouteToActiveTab(historyMode: 'push' | 'replace'): void {
   const tab = model.active();
   if (tab === null || tab.toolId === null) return;
   const tool = getToolById(tab.toolId);
   route = { kind: 'tool', toolId: tool.id };
-  // replaceState is silent (no hashchange), so the loaded state is not wiped.
-  if (window.location.hash !== tool.route) history.replaceState(null, '', tool.route);
+  commitNavHistory(window.history, historyMode, tabHistoryState(tab.id, tool.route), window.location.hash);
 }
 
-function showActiveTab(): void {
+function showActiveTab(historyMode: 'push' | 'replace' = 'push'): void {
   const tab = model.active();
   const session = tab === null ? undefined : sessions.get(tab.id);
   if (tab === null || session === undefined) return;
+  tabMru.touch(tab.id);
   disposeHome();
-  for (const [id, other] of sessions) {
-    if (id !== tab.id) hideTabSession(other);
-  }
+  for (const [id, other] of sessions) if (id !== tab.id) hideTabSession(other);
   showTabSession(session);
   renderSessionChrome(session);
-  syncRouteToActiveTab();
+  syncRouteToActiveTab(historyMode);
   renderTabs();
   updateChrome();
 }
@@ -162,15 +156,24 @@ function showHome(next: HashRoute): void {
 }
 
 function navigate(hash: string): void {
-  if (window.location.hash === hash) {
-    applyRoute(parseHashRoute(hash));
-    return;
-  }
-  window.location.hash = hash;
+  const next = parseHashRoute(hash);
+  const nextState = routeHistoryState(next);
+  commitNavHistory(window.history, 'push', nextState, window.location.hash);
+  const target = next.kind === 'dashboard' ? { action: 'home' as const } : { action: 'tool' as const, toolId: next.toolId, route: nextState.route };
+  if (!isResolutionActive(target, model.activeId(), route)) showHome(next);
 }
 
-function applyRoute(next: HashRoute): void {
+function handleHistoryNavigation(rawState: unknown, preferOpenTabOnNullState: boolean): void {
+  const openTabs = model.tabs().map((t) => ({ id: t.id, route: t.toolId === null ? null : getToolById(t.toolId).route }));
+  const res = resolveNavigation({
+    state: parseNavHistoryState(rawState), hash: window.location.hash,
+    openTabs, mruOrder: tabMru.order(), preferOpenTabOnNullState,
+  });
+  if (isResolutionActive(res, model.activeId(), route)) return;
+  if (res.action === 'tab') { if (model.activate(res.tabId)) showActiveTab('replace'); return; }
+  const next: HashRoute = res.action === 'home' ? { kind: 'dashboard' } : { kind: 'tool', toolId: res.toolId };
   showHome(next);
+  commitNavHistory(window.history, 'replace', routeHistoryState(next), window.location.hash);
 }
 
 async function openFile(file: File): Promise<void> {
@@ -207,7 +210,7 @@ async function openFile(file: File): Promise<void> {
     if (model.activeId() === tab.id) {
       renderTabResult(session, info);
       renderSessionChrome(session);
-      syncRouteToActiveTab();
+      syncRouteToActiveTab('push');
       updateChrome();
     }
     renderTabs();
@@ -234,6 +237,7 @@ function closeTab(id: string): void {
   const wasActive = model.activeId() === id;
   const result = model.close(id);
   if (result === null) return;
+  tabMru.remove(id);
   const session = sessions.get(id);
   if (session !== undefined) {
     sessions.delete(id);
@@ -241,20 +245,14 @@ function closeTab(id: string): void {
   }
   if (model.tabs().length === 0) {
     showHome({ kind: 'dashboard' });
-    if (window.location.hash !== '#/') history.replaceState(null, '', '#/');
+    commitNavHistory(window.history, 'replace', homeHistoryState(), window.location.hash);
     return;
   }
-  if (wasActive) showActiveTab();
-  else {
-    renderTabs();
-    updateChrome();
-  }
+  if (wasActive) showActiveTab('replace');
+  else { renderTabs(); updateChrome(); }
 }
 
-const tabBar = createTabBar(layout.tabBar, {
-  onActivate: (id) => activateTab(id),
-  onClose: (id) => closeTab(id),
-});
+const tabBar = createTabBar(layout.tabBar, { onActivate: (id) => activateTab(id), onClose: (id) => closeTab(id) });
 
 function main(): void {
   initThemeToggle(layout.themeToggle);
@@ -272,21 +270,23 @@ function main(): void {
     hideError();
   });
   layout.dashboardButton.addEventListener('click', () => navigate('#/'));
-  window.addEventListener('hashchange', () => {
-    applyRoute(parseHashRoute(window.location.hash));
+  layout.topBarHome.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault(); navigate('#/');
   });
+  window.addEventListener('popstate', (event) => handleHistoryNavigation(event.state, true));
+  window.addEventListener('hashchange', () => handleHistoryNavigation(window.history.state, false));
   const input = layout.fileInput;
   input.accept = ALL_ACCEPTED_EXTENSIONS;
-  const activeTool = (): ToolSpec | null =>
-    route.kind === 'tool' ? getToolById(route.toolId) : null;
-  layout.filePicker.addEventListener('click', () => openPicker(activeTool()));
+  layout.filePicker.addEventListener('click', () => openPicker(route.kind === 'tool' ? getToolById(route.toolId) : null));
   input.addEventListener('change', () => {
-    const file = input.files?.[0];
-    input.value = '';
+    const file = input.files?.[0]; input.value = '';
     if (file) void openFile(file);
   });
   renderTabs();
-  applyRoute(parseHashRoute(window.location.hash));
+  const initialRoute = parseHashRoute(window.location.hash);
+  showHome(initialRoute);
+  commitNavHistory(window.history, 'replace', routeHistoryState(initialRoute), window.location.hash);
   installWindowFileDrop((file) => { void openFile(file); }, () => homeView);
 }
 
