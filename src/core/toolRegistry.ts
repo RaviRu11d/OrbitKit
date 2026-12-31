@@ -1,12 +1,14 @@
 /**
- * Declarative tool registry for the hybrid dashboard: live tools, their
- * routes, file-picker filters, badges, bundled samples, and hash routing.
- * Pure and DOM-free so Vitest runs without jsdom.
+ * Declarative tool registry for the v0.5 industrial dashboard: eight distinct
+ * instruments, their routes, file-picker filters, bundled samples, and hash
+ * routing. Pure and DOM-free so Vitest runs without jsdom.
  */
 import type { RouteFormat } from "./fileRouter";
 
-export type ToolId = "fits" | "tables" | "parquet" | "votable" | "geotiff" | "hdf5";
-/** Route formats plus TSV (tabs are routed as CSV; TSV is a tables alias). */
+export type ToolId =
+  | "fits" | "geotiff" | "ecsv" | "csv"
+  | "parquet" | "votable" | "hdf5" | "netcdf";
+/** Route formats plus TSV (tabs are routed as CSV; TSV is the CSV tool alias). */
 export type ToolFormat = RouteFormat | "TSV";
 
 export interface SampleSpec {
@@ -26,6 +28,9 @@ export interface ToolSpec {
   formats: readonly ToolFormat[];
   accept: string;
   badges: readonly string[];
+  /** Primary sample file name loaded by the card's [Sample] button. */
+  sample: string;
+  sampleLabel: string;
   samples: readonly SampleSpec[];
 }
 
@@ -42,6 +47,8 @@ export const TOOLS: readonly ToolSpec[] = [
     formats: ["FITS"],
     accept: ".fits,.fit,.fts,.fz,.gz",
     badges: ["2D Images", "3D Cubes", "1D Spectra", "WCS", "Tables", ".fits.gz"],
+    sample: "starfield_wcs.fits",
+    sampleLabel: "Star field",
     samples: [
       {
         id: "starfield",
@@ -62,13 +69,36 @@ export const TOOLS: readonly ToolSpec[] = [
     ],
   },
   {
-    id: "tables",
+    id: "geotiff",
+    route: "#/geotiff",
+    title: "GeoTIFF Viewer",
+    tagline: "Inspect GeoTIFF terrain bands with CRS coordinates, stretch, colormaps, and NoData masking.",
+    formats: ["GEOTIFF"],
+    accept: ".tif,.tiff,.geotiff",
+    badges: ["EPSG / CRS", "Float32 DEMs", "NoData", "WebGL2 Stretch", "Lon/Lat Hover"],
+    sample: "crater_dem.tif",
+    sampleLabel: "Crater DEM",
+    samples: [
+      {
+        id: "crater-dem",
+        label: "Crater DEM (GeoTIFF)",
+        subtitle: "Float32 crater terrain with EPSG:4326 coordinates and NoData cells",
+        fileName: "crater_dem.tif",
+        url: "./samples/crater_dem.tif",
+        mimeType: "image/tiff",
+      },
+    ],
+  },
+  {
+    id: "ecsv",
     route: "#/tables",
-    title: "CSV / ECSV Explorer",
-    tagline: "Explore ECSV, CSV, and TSV tables with schema, units, paging, and plots.",
-    formats: ["ECSV", "CSV", "TSV"],
-    accept: ".ecsv,.csv,.tsv,.tab,.txt",
-    badges: ["ECSV 1.0", "CSV / TSV", "Units & Schema", "2D Plots"],
+    title: "ECSV Explorer",
+    tagline: "Explore ECSV tables with schema, units, metadata, paging, and plots.",
+    formats: ["ECSV"],
+    accept: ".ecsv",
+    badges: ["ECSV 1.0", "Schema & Units", "Metadata", "2D Plots"],
+    sample: "asteroid_taxonomy.ecsv",
+    sampleLabel: "Asteroid taxonomy",
     samples: [
       {
         id: "asteroid-taxonomy",
@@ -78,6 +108,19 @@ export const TOOLS: readonly ToolSpec[] = [
         url: "./samples/asteroid_taxonomy.ecsv",
         mimeType: "text/x-ecsv",
       },
+    ],
+  },
+  {
+    id: "csv",
+    route: "#/tables",
+    title: "CSV / TSV Explorer",
+    tagline: "Explore CSV and TSV tables with delimiter detection, paging, and plots.",
+    formats: ["CSV", "TSV"],
+    accept: ".csv,.tsv,.tab,.txt",
+    badges: ["CSV", "TSV / TAB", "Auto-Delimiter", "2D Plots"],
+    sample: "gaia_catalog.csv",
+    sampleLabel: "Gaia catalog",
+    samples: [
       {
         id: "gaia-catalog",
         label: "Gaia catalog (CSV)",
@@ -96,6 +139,8 @@ export const TOOLS: readonly ToolSpec[] = [
     formats: ["PARQUET"],
     accept: ".parquet,.pq",
     badges: ["PARQUET", "Snappy", "Lazy Paging", "19-digit IDs", "Plots"],
+    sample: "gaia_nearby.parquet",
+    sampleLabel: "Gaia nearby stars",
     samples: [
       {
         id: "gaia-nearby",
@@ -115,6 +160,8 @@ export const TOOLS: readonly ToolSpec[] = [
     formats: ["VOTABLE"],
     accept: ".vot,.votable,.xml",
     badges: ["VOTable 1.4", "Multi-Table", "UCDs & Units", "COOSYS / PARAM", "Plots"],
+    sample: "vizier_clusters.vot",
+    sampleLabel: "VizieR clusters",
     samples: [
       {
         id: "vizier-clusters",
@@ -127,32 +174,15 @@ export const TOOLS: readonly ToolSpec[] = [
     ],
   },
   {
-    id: "geotiff",
-    route: "#/geotiff",
-    title: "GeoTIFF Viewer",
-    tagline: "Inspect GeoTIFF terrain bands with CRS coordinates, stretch, colormaps, and NoData masking.",
-    formats: ["GEOTIFF"],
-    accept: ".tif,.tiff,.geotiff",
-    badges: ["EPSG / CRS", "Float32 DEMs", "NoData", "WebGL2 Stretch", "Lon/Lat Hover"],
-    samples: [
-      {
-        id: "crater-dem",
-        label: "Crater DEM (GeoTIFF)",
-        subtitle: "Float32 crater terrain with EPSG:4326 coordinates and NoData cells",
-        fileName: "crater_dem.tif",
-        url: "./samples/crater_dem.tif",
-        mimeType: "image/tiff",
-      },
-    ],
-  },
-  {
     id: "hdf5",
     route: "#/hdf5",
-    title: "HDF5 / NetCDF Explorer",
-    tagline: "Browse HDF5 and NetCDF groups, attributes, and datasets as tables, plots, images, or cubes.",
-    formats: ["HDF5", "NETCDF3"],
-    accept: ".h5,.hdf5,.he5,.nc,.nc4",
-    badges: ["Groups & Attrs", "1D Plot / Table", "2D Image", "3D Cube", "NetCDF-3"],
+    title: "HDF5 Explorer",
+    tagline: "Browse HDF5 groups, attributes, and datasets as tables, plots, images, or cubes.",
+    formats: ["HDF5"],
+    accept: ".h5,.hdf5,.he5",
+    badges: ["Groups & Attrs", "1D Plot / Table", "2D Image", "3D Cube"],
+    sample: "solar_cube.h5",
+    sampleLabel: "Solar active region",
     samples: [
       {
         id: "solar-cube",
@@ -161,6 +191,27 @@ export const TOOLS: readonly ToolSpec[] = [
         fileName: "solar_cube.h5",
         url: "./samples/solar_cube.h5",
         mimeType: "application/x-hdf5",
+      },
+    ],
+  },
+  {
+    id: "netcdf",
+    route: "#/netcdf",
+    title: "NetCDF Explorer",
+    tagline: "NetCDF-3 & NetCDF-4 dimensions, variables, unlimited records.",
+    formats: ["NETCDF3"],
+    accept: ".nc,.nc4",
+    badges: ["NetCDF-3", "Dimensions", "Attributes", "Table / Plot / Image"],
+    sample: "classic.nc",
+    sampleLabel: "Climate series",
+    samples: [
+      {
+        id: "climate-series",
+        label: "Climate series (NetCDF)",
+        subtitle: "Classic NetCDF-3 climate cube with time, temperature, and grid variables",
+        fileName: "classic.nc",
+        url: "./samples/classic.nc",
+        mimeType: "application/x-netcdf",
       },
     ],
   },
@@ -181,6 +232,19 @@ export function getToolById(id: ToolId): ToolSpec {
 
 export function getToolForFormat(format: ToolFormat): ToolSpec | null {
   return TOOLS.find((tool) => tool.formats.includes(format)) ?? null;
+}
+
+/** Resolve a file extension (with or without a leading dot) to its live tool. */
+export function getToolForExtension(extension: string): ToolSpec | null {
+  const cleaned = extension.trim().toLowerCase();
+  if (cleaned === "") return null;
+  const dotted = cleaned.startsWith(".") ? cleaned : `.${cleaned}`;
+  for (const tool of TOOLS) {
+    for (const accepted of tool.accept.split(",")) {
+      if (dotted === accepted || dotted.endsWith(accepted)) return tool;
+    }
+  }
+  return null;
 }
 
 /** Known tool routes map to a tool launch view; anything else is the dashboard. */

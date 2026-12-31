@@ -1,18 +1,16 @@
 /**
- * Hybrid Dashboard + tool launch views for OrbitKit: bundled example
- * datasets, universal file drop / open entry points, live tool cards,
- * an optional roadmap strip, and local-only status. DOM is created with
- * createElement + textContent only.
+ * v0.5 industrial instrument dashboard: a full-height workbench input column
+ * beside eight distinct instrument cards grouped by data family. DOM is
+ * created with createElement + textContent only.
  */
 import {
   TOOLS,
-  UPCOMING_FORMATS,
   getToolById,
   type HashRoute,
+  type ToolId,
   type ToolSpec,
 } from "../core/toolRegistry";
 import {
-  createSampleChip,
   createSampleLoader,
   createToolLaunchView,
   make,
@@ -33,137 +31,192 @@ export interface HomeView {
   dispose(): void;
 }
 
-const ONLINE_TEXT = "Local-only · Offline ready";
-const OFFLINE_TEXT = "Local-only · Working offline";
+const WORKBENCH_FORMATS = "FITS, ECSV, CSV, TSV, PARQUET, VOTABLE, GEOTIFF, HDF5, NETCDF";
 
-function buildToolCard(
+const CARD_NAMES: Record<ToolId, string> = {
+  fits: "FITS",
+  geotiff: "GeoTIFF",
+  ecsv: "ECSV",
+  csv: "CSV / TSV",
+  parquet: "Parquet",
+  votable: "VOTable",
+  hdf5: "HDF5",
+  netcdf: "NetCDF",
+};
+
+const INSTRUMENT_GROUPS: ReadonlyArray<{
+  title: string;
+  ids: readonly ToolId[];
+}> = [
+  { title: "IMAGING & RASTERS", ids: ["fits", "geotiff"] },
+  { title: "TABULAR CATALOGS", ids: ["ecsv", "csv", "parquet", "votable"] },
+  { title: "HIERARCHICAL & ARRAYS", ids: ["hdf5", "netcdf"] },
+];
+
+function buildInstrumentCard(
   tool: ToolSpec,
+  number: number,
   loader: SampleLoader,
   onNavigate: (hash: string) => void,
 ): HTMLElement {
-  const card = make("article", "tool-card");
+  const card = make("article", "instrument-card");
+  card.dataset.toolId = tool.id;
+  card.tabIndex = 0;
   card.addEventListener("click", () => onNavigate(tool.route));
-
-  const top = make("div", "tool-card-top");
-  top.append(
-    make("h3", "tool-card-title", tool.title),
-    make("span", "tool-card-route", tool.route),
-  );
-  const tagline = make("p", "tool-card-tagline", tool.tagline);
-
-  const badges = make("ul", "tool-card-badges");
-  badges.setAttribute("aria-label", `${tool.title} formats and features`);
-  for (const badge of tool.badges) badges.appendChild(make("li", "tool-badge", badge));
-
-  const quick = make("div", "tool-card-quick");
-  quick.append(make("span", "tool-card-quick-label", "Quick try"));
-  const chips = make("div", "tool-card-chips");
-  for (const sample of tool.samples) chips.appendChild(createSampleChip(sample, loader));
-  quick.appendChild(chips);
-
-  const openButton = make("button", "tool-open-btn", "Open tool →");
-  openButton.type = "button";
-  openButton.setAttribute("aria-label", `Open ${tool.title}`);
-  openButton.addEventListener("click", (event) => {
-    event.stopPropagation();
+  card.addEventListener("keydown", (event) => {
+    if (event.target !== card || (event.key !== "Enter" && event.key !== " ")) return;
+    event.preventDefault();
     onNavigate(tool.route);
   });
 
-  card.append(top, tagline, badges, quick, openButton);
+  const head = make("div", "instrument-card-head");
+  const index = make("span", "instrument-number", String(number).padStart(2, "0"));
+  const title = make("h3", "instrument-title", CARD_NAMES[tool.id]);
+  head.append(index, document.createTextNode(" "), title);
+
+  const extensions = make("p", "instrument-extensions", tool.accept.split(",").join(" "));
+  const tagline = make("p", "instrument-tagline", tool.tagline);
+  tagline.title = tool.tagline;
+
+  const foot = make("div", "instrument-card-foot");
+  const route = make("span", "instrument-route", tool.route);
+  const actions = make("div", "instrument-actions");
+
+  const sample = tool.samples.find((item) => item.fileName === tool.sample) ?? tool.samples[0];
+  const sampleButton = make("button", "instrument-sample-btn", "[Sample]");
+  sampleButton.type = "button";
+  sampleButton.title = `Load sample: ${tool.sampleLabel} (${tool.sample})`;
+  sampleButton.setAttribute("aria-label", `Load ${tool.sampleLabel} sample for ${tool.title}`);
+  sampleButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    loader.load(sample);
+  });
+  loader.register(sampleButton);
+
+  const launchButton = make("button", "instrument-launch-btn", "LAUNCH →");
+  launchButton.type = "button";
+  launchButton.setAttribute("aria-label", `Launch ${tool.title}`);
+  launchButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    onNavigate(tool.route);
+  });
+  actions.append(sampleButton, launchButton);
+  foot.append(route, actions);
+
+  card.append(head, extensions, tagline, foot);
   return card;
+}
+
+function createWorkbench(
+  options: HomeViewOptions,
+): { element: HTMLElement; dropzone: HTMLElement } {
+  const column = make("aside", "workbench-column");
+  column.setAttribute("aria-label", "Workbench input");
+  const title = make("h2", "column-title workbench-title");
+  const titleIndex = make("span", "column-index", "01 //");
+  title.append(titleIndex, document.createTextNode(" WORKBENCH INPUT"));
+
+  const dropzone = make("div", "home-dropzone workbench-dropzone");
+  dropzone.setAttribute("role", "button");
+  dropzone.tabIndex = 0;
+  dropzone.setAttribute("aria-label", "Open a scientific data file");
+  const openPicker = (): void => options.onPickFile(null);
+  dropzone.addEventListener("click", openPicker);
+  dropzone.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    openPicker();
+  });
+
+  for (const corner of ["tl", "tr", "bl", "br"]) {
+    const crosshair = make("span", `workbench-crosshair crosshair-${corner}`, "+");
+    crosshair.setAttribute("aria-hidden", "true");
+    dropzone.appendChild(crosshair);
+  }
+
+  const body = make("div", "workbench-drop-body");
+  const dropTitle = make("p", "workbench-drop-title", "DROP ANY SCIENTIFIC FILE");
+  const formats = make("p", "workbench-formats", WORKBENCH_FORMATS);
+  const privacy = make("p", "workbench-privacy", "Parsed locally in browser · 0 bytes uploaded");
+  const openButton = make("button", "workbench-open-btn", "[ Open file... ]");
+  openButton.type = "button";
+  openButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    openPicker();
+  });
+  body.append(dropTitle, formats, privacy, openButton);
+  dropzone.appendChild(body);
+  column.append(title, dropzone);
+  return { element: column, dropzone };
+}
+
+function createFooter(): HTMLElement {
+  const footer = make("footer", "dashboard-footer");
+  const left = make(
+    "p",
+    "dashboard-footer-cell dashboard-footer-left",
+    "SANDBOX: WebGL2 · ZERO WASM · STRICT CSP · OFFLINE PWA",
+  );
+  const right = make(
+    "p",
+    "dashboard-footer-cell dashboard-footer-right",
+    "ENGINE: PURE JAVASCRIPT (ZERO WASM) · NO EXTERNAL CALLS · 100% PRIVATE",
+  );
+  footer.append(left, right);
+  return footer;
 }
 
 function createDashboard(
   options: HomeViewOptions,
-  controller: AbortController,
   cleanups: Array<() => void>,
 ): { element: HTMLElement; dropzone: HTMLElement } {
   const root = make("section", "home-view home-dashboard");
-  root.setAttribute("aria-labelledby", "home-title");
+  root.setAttribute("aria-label", "OrbitKit instrument dashboard");
 
-  const hero = make("div", "home-hero");
-  const headingRow = make("div", "home-heading-row");
-  const title = make("h1", "home-title", "OrbitKit");
-  title.id = "home-title";
-  const status = make("span", "home-status-pill");
-  status.setAttribute("role", "status");
-  headingRow.append(title, status);
-  const promise = make("p", "home-promise",
-    "Inspect scientific and tabular data files locally in your browser. Nothing is uploaded.");
-  hero.append(headingRow, promise);
+  const workbench = createWorkbench(options);
+  const instruments = make("section", "instruments-column");
+  instruments.setAttribute("aria-labelledby", "instruments-title");
 
-  const renderConnectivity = (): void => {
-    const online = navigator.onLine;
-    status.textContent = online ? ONLINE_TEXT : OFFLINE_TEXT;
-    status.classList.toggle("is-offline", !online);
-    status.title = online
-      ? "Online. Your files are still processed only on this device."
-      : "Offline. Local files and cached views still work.";
-  };
-  window.addEventListener("online", renderConnectivity, { signal: controller.signal });
-  window.addEventListener("offline", renderConnectivity, { signal: controller.signal });
-  renderConnectivity();
-
-  const dropzone = make("div", "home-dropzone home-dropbar");
-  const dropCopy = make("div", "home-dropbar-copy");
-  dropCopy.append(
-    make(
-      "p",
-      "home-drop-title",
-      "Drop any FITS, ECSV, CSV, TSV, Parquet, VOTable, GeoTIFF, or HDF5 / NetCDF file here",
-    ),
-    make("p", "home-drop-hint", "Parsed locally in this browser tab. Nothing is uploaded."),
-  );
-  const openButton = make("button", "home-open-btn", "Open file…");
-  openButton.type = "button";
-  openButton.addEventListener("click", (event) => {
-    event.stopPropagation();
-    options.onPickFile(null);
-  });
-  dropzone.addEventListener("click", () => options.onPickFile(null));
-  dropzone.append(dropCopy, openButton);
-
-  const toolsSection = make("section", "home-section");
-  toolsSection.setAttribute("aria-labelledby", "home-tools-title");
-  const toolsHead = make("div", "home-section-head");
-  const toolsTitle = make("h2", "home-section-title", "Tools");
-  toolsTitle.id = "home-tools-title";
+  const head = make("div", "instruments-head");
+  const title = make("h2", "column-title instruments-title", "INSTRUMENTS · 08 FORMATS");
+  title.id = "instruments-title";
   const sampleStatus = make("span", "home-sample-status");
   sampleStatus.setAttribute("role", "status");
   sampleStatus.setAttribute("aria-live", "polite");
-  toolsHead.append(toolsTitle, sampleStatus);
+  const version = make("span", "instruments-version", "v0.5.0 // CORE ENGINE");
+  const meta = make("div", "instruments-meta");
+  meta.append(sampleStatus, version);
+  head.append(title, meta);
+
   const sampleError = make("p", "home-sample-error");
   sampleError.setAttribute("role", "alert");
   sampleError.hidden = true;
-
   const loader = createSampleLoader(options.onOpenFile, sampleStatus, sampleError);
   cleanups.push(() => loader.dispose());
 
-  const grid = make("div", "home-tools");
-  for (const tool of TOOLS) {
-    grid.appendChild(buildToolCard(tool, loader, options.onNavigate));
-  }
-  toolsSection.append(toolsHead, grid, sampleError);
-
-  root.append(hero, dropzone, toolsSection);
-  if (UPCOMING_FORMATS.length > 0) {
-    const upcoming = make("section", "home-upcoming");
-    upcoming.setAttribute("aria-labelledby", "home-upcoming-title");
-    const upcomingTitle = make("h2", "home-section-title", "Planned next");
-    upcomingTitle.id = "home-upcoming-title";
-    const upcomingList = make("ul", "upcoming-pills");
-    for (const format of UPCOMING_FORMATS) {
-      upcomingList.appendChild(make("li", "upcoming-pill", format));
+  instruments.appendChild(head);
+  INSTRUMENT_GROUPS.forEach((group, groupIndex) => {
+    const section = make("section", "instrument-group");
+    const groupTitle = make("h3", "instrument-group-title", group.title);
+    groupTitle.id = `instrument-group-${groupIndex}`;
+    section.setAttribute("aria-labelledby", groupTitle.id);
+    const grid = make("div", "instruments-grid");
+    for (const id of group.ids) {
+      const tool = getToolById(id);
+      const number = TOOLS.findIndex((candidate) => candidate.id === id) + 1;
+      grid.appendChild(buildInstrumentCard(tool, number, loader, options.onNavigate));
     }
-    upcoming.append(upcomingTitle, upcomingList);
-    root.appendChild(upcoming);
-  }
-  return { element: root, dropzone };
+    section.append(groupTitle, grid);
+    instruments.appendChild(section);
+  });
+  instruments.append(sampleError);
+
+  root.append(workbench.element, instruments, createFooter());
+  return { element: root, dropzone: workbench.dropzone };
 }
 
 /** Mount the Dashboard or a tool launch view in container. */
 export function createHomeView(options: HomeViewOptions): HomeView {
-  const controller = new AbortController();
   const cleanups: Array<() => void> = [];
   let disposed = false;
   let root: HTMLElement;
@@ -180,7 +233,7 @@ export function createHomeView(options: HomeViewOptions): HomeView {
     root = launch.element;
     dropzone = launch.dropzone;
   } else {
-    const dashboard = createDashboard(options, controller, cleanups);
+    const dashboard = createDashboard(options, cleanups);
     root = dashboard.element;
     dropzone = dashboard.dropzone;
   }
@@ -196,7 +249,6 @@ export function createHomeView(options: HomeViewOptions): HomeView {
     dispose(): void {
       if (disposed) return;
       disposed = true;
-      controller.abort();
       for (const cleanup of cleanups) cleanup();
       root.remove();
     },

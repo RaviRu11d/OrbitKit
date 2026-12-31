@@ -10,6 +10,25 @@
   <body>
     <div id=app>
       <div id=workspace-top>
+        <header id=top-bar class=top-bar aria-label="Application header">
+          <div class=topbar-brand>
+            <span class=topbar-logo>ORBITKIT</span>
+            <span class=topbar-slash>//</span>
+            <span class=topbar-version>v0.5</span>
+            <span class=topbar-sys>[SYS // READY]</span>
+          </div>
+          <button id=command-palette-button class="topbar-search palette-trigger" type=button aria-label="Open command palette (Ctrl+K)" aria-keyshortcuts="Control+K">
+            <span class=topbar-search-label>Search instruments, datasets, commands...</span>
+            <kbd class=topbar-search-kbd>Ctrl+K</kbd>
+          </button>
+          <div class=topbar-right>
+            <span id=connectivity-status class=topbar-connectivity role=status>
+              <span class=connectivity-dot aria-hidden=true></span>
+              <span id=connectivity-text>LOCAL-ONLY · OFFLINE READY</span>
+            </span>
+            <button id=theme-toggle class="theme-toggle topbar-theme-toggle" type=button aria-label="Switch to light theme">Light</button>
+          </div>
+        </header>
         <div id=error-banner class="error-banner hidden" role=alert>
           <span id=error-message></span>
           <button id=error-dismiss type=button>Dismiss</button>
@@ -38,8 +57,6 @@
       <aside id=metadata-pane class=pane>
         <div class=pane-header>
           <h2 class=pane-title>Metadata</h2>
-          <button id=command-palette-button class=palette-trigger type=button aria-label="Open command palette (Ctrl+K)">Ctrl+K</button>
-          <button id=theme-toggle class=theme-toggle type=button aria-label="Switch to light theme">Light</button>
         </div>
         <div id=file-info></div>
         <div id=metadata-cards class=pane-body>

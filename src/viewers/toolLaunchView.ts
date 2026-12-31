@@ -115,20 +115,24 @@ export function createSampleChip(
 
 const DROP_TITLES: Record<ToolId, string> = {
   fits: "Drop a FITS file here",
-  tables: "Drop an ECSV, CSV, or TSV file here",
+  geotiff: "Drop a GeoTIFF file here",
+  ecsv: "Drop an ECSV file here",
+  csv: "Drop a CSV or TSV file here",
   parquet: "Drop a Parquet file here",
   votable: "Drop a VOTable file here",
-  geotiff: "Drop a GeoTIFF file here",
-  hdf5: "Drop an HDF5 / NetCDF file here",
+  hdf5: "Drop an HDF5 file here",
+  netcdf: "Drop a NetCDF file here",
 };
 
 const PICK_LABELS: Record<ToolId, string> = {
   fits: "Open FITS file…",
-  tables: "Open ECSV / CSV file…",
+  geotiff: "Open GeoTIFF file…",
+  ecsv: "Open ECSV file…",
+  csv: "Open CSV / TSV file…",
   parquet: "Open Parquet file…",
   votable: "Open VOTable file…",
-  geotiff: "Open GeoTIFF file…",
-  hdf5: "Open HDF5 / NetCDF file…",
+  hdf5: "Open HDF5 file…",
+  netcdf: "Open NetCDF file…",
 };
 
 export interface ToolLaunchOptions {

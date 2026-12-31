@@ -87,7 +87,11 @@ function showError(message: string): void {
 
 function hideError(): void { layout.errorBanner.classList.add('hidden'); }
 
-function updateChrome(): void { layout.dashboardButton.hidden = model.activeId() === null && route.kind === 'dashboard'; }
+function updateChrome(): void {
+  const isDashboard = route.kind === 'dashboard' && model.activeId() === null;
+  layout.dashboardButton.hidden = isDashboard;
+  document.body.classList.toggle('is-dashboard', isDashboard);
+}
 
 function openPicker(tool: ToolSpec | null): void {
   layout.fileInput.accept = tool === null ? ALL_ACCEPTED_EXTENSIONS : tool.accept;

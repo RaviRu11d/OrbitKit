@@ -3,11 +3,11 @@
  * copied link or JSON never carries file names, paths, or file contents.
  * Pure and DOM-free so Vitest runs without jsdom.
  */
-import { parseHashRoute } from "../core/toolRegistry";
+import { getToolById, parseHashRoute } from "../core/toolRegistry";
 
 export const VIEW_STATE_VERSION = 1 as const;
 export type ViewRoute =
-  | "#/" | "#/fits" | "#/tables" | "#/parquet" | "#/votable" | "#/geotiff" | "#/hdf5";
+  | "#/" | "#/fits" | "#/tables" | "#/parquet" | "#/votable" | "#/geotiff" | "#/hdf5" | "#/netcdf";
 export type ViewTheme = "dark" | "light";
 
 export interface OrbitKitViewState {
@@ -27,7 +27,7 @@ export type ParseViewStateResult =
   | { ok: false; error: string };
 
 export const VIEW_ROUTES: readonly ViewRoute[] = [
-  "#/", "#/fits", "#/tables", "#/parquet", "#/votable", "#/geotiff", "#/hdf5",
+  "#/", "#/fits", "#/tables", "#/parquet", "#/votable", "#/geotiff", "#/hdf5", "#/netcdf",
 ];
 export const VIEW_THEMES: readonly ViewTheme[] = ["dark", "light"];
 export const DEFAULT_VIEW_STATE: OrbitKitViewState = {
@@ -49,7 +49,7 @@ function isViewTheme(value: unknown): value is ViewTheme {
 function routeFromHash(hash: string): ViewRoute {
   const route = parseHashRoute(hash);
   if (route.kind === "dashboard") return "#/";
-  const candidate = `#/${route.toolId}`;
+  const candidate = getToolById(route.toolId).route;
   return isViewRoute(candidate) ? candidate : "#/";
 }
 
@@ -134,7 +134,7 @@ export function parseViewStateJson(raw: string): ParseViewStateResult {
   if (!isViewRoute(record.route)) {
     return {
       ok: false,
-      error: 'Route must be "#/", "#/fits", "#/tables", "#/parquet", "#/votable", "#/geotiff", or "#/hdf5".',
+      error: 'Route must be "#/", "#/fits", "#/tables", "#/parquet", "#/votable", "#/geotiff", "#/hdf5", or "#/netcdf".',
     };
   }
   if (!isViewTheme(record.theme)) {

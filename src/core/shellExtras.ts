@@ -31,10 +31,28 @@ const SAMPLE_LABELS: Record<string, string> = {
   "vizier-clusters": "Try VizieR clusters (VOTable)",
   "crater-dem": "Try Crater DEM (GeoTIFF)",
   "solar-cube": "Try Solar active region (HDF5)",
+  "climate-series": "Try Climate series (NetCDF)",
 };
 
 function getCurrentTheme(): ViewTheme {
   return document.documentElement.dataset.theme === "light" ? "light" : "dark";
+}
+
+function initConnectivityStatus(): void {
+  const status = document.getElementById("connectivity-status");
+  const label = document.getElementById("connectivity-text");
+  if (status === null || label === null) return;
+  const render = (): void => {
+    const online = navigator.onLine;
+    status.classList.toggle("is-offline", !online);
+    label.textContent = online ? "LOCAL-ONLY · OFFLINE READY" : "LOCAL-ONLY · WORKING OFFLINE";
+    status.title = online
+      ? "Online. Files and commands stay on this device."
+      : "Offline. Local files and cached views still work.";
+  };
+  window.addEventListener("online", render);
+  window.addEventListener("offline", render);
+  render();
 }
 
 export function createShellExtras(options: ShellExtrasOptions): ShellExtras {
@@ -154,11 +172,13 @@ export function createShellExtras(options: ShellExtrasOptions): ShellExtras {
     const commands: CommandItem[] = [
       { id: "nav-dashboard", label: "Go to Dashboard", category: "Navigation", keywords: "home start", run: () => options.navigate("#/") },
       { id: "nav-fits", label: "Open FITS Inspector", category: "Navigation", keywords: "fits image spectrum cube wcs", run: () => options.navigate("#/fits") },
-      { id: "nav-tables", label: "Open CSV / ECSV Explorer", category: "Navigation", keywords: "ecsv csv tsv table", run: () => options.navigate("#/tables") },
+      { id: "nav-ecsv", label: "Open ECSV Explorer", category: "Navigation", keywords: "ecsv table astropy", run: () => options.navigate("#/tables") },
+      { id: "nav-csv", label: "Open CSV / TSV Explorer", category: "Navigation", keywords: "csv tsv tab table delimited", run: () => options.navigate("#/tables") },
       { id: "nav-parquet", label: "Open Parquet Explorer", category: "Navigation", keywords: "parquet pq snappy columnar", run: () => options.navigate("#/parquet") },
       { id: "nav-votable", label: "Open VOTable Inspector", category: "Navigation", keywords: "votable vot xml vizier catalog", run: () => options.navigate("#/votable") },
       { id: "nav-geotiff", label: "Open GeoTIFF Viewer", category: "Navigation", keywords: "geotiff tif tiff dem terrain raster epsg crs", run: () => options.navigate("#/geotiff") },
-      { id: "nav-hdf5", label: "Open HDF5 / NetCDF Explorer", category: "Navigation", keywords: "hdf5 h5 netcdf nc nc4 cube hierarchy groups", run: () => options.navigate("#/hdf5") },
+      { id: "nav-hdf5", label: "Open HDF5 Explorer", category: "Navigation", keywords: "hdf5 h5 cube hierarchy groups", run: () => options.navigate("#/hdf5") },
+      { id: "nav-netcdf", label: "Open NetCDF Explorer", category: "Navigation", keywords: "netcdf nc cdf classic nc4 climate", run: () => options.navigate("#/netcdf") },
       { id: "open-local", label: "Open local file…", category: "Open / Samples", keywords: "browse picker upload drop", run: () => options.openPicker(null) },
     ];
     for (const tool of TOOLS) {
@@ -213,6 +233,7 @@ export function createShellExtras(options: ShellExtrasOptions): ShellExtras {
 
   applyHashTheme();
   window.addEventListener("hashchange", applyHashTheme);
+  initConnectivityStatus();
 
   return {
     noteFile(file: File): void {

@@ -35,7 +35,7 @@ export default defineConfig({
         // No icons for now (add later via pwa-assets or manually).
       },
       workbox: {
-        globPatterns: ['**/*.{html,js,css,wasm,svg,fits,csv,ecsv,parquet,vot,tif,h5}'],
+        globPatterns: ['**/*.{html,js,css,wasm,svg,fits,csv,ecsv,parquet,vot,tif,h5,nc}'],
       },
     }),
   ],
