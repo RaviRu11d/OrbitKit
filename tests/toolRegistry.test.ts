@@ -177,6 +177,7 @@ describe("tool registry", () => {
         seenIds.add(sample.id);
         expect(sample.label.length).toBeGreaterThan(0);
         expect(sample.subtitle.length).toBeGreaterThan(0);
+        expect(Number.isInteger(sample.sizeBytes) && sample.sizeBytes > 0).toBe(true);
         expect(sample.mimeType).toMatch(/^[a-z]+\/[a-z0-9.+-]+$/);
         expect(sample.url).toBe(`./samples/${sample.fileName}`);
         expect(sample.url).not.toMatch(/^(?:[a-z]+:|\/|\.\.)/i);

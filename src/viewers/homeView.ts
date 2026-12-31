@@ -10,11 +10,16 @@ import {
   type ToolId,
   type ToolSpec,
 } from "../core/toolRegistry";
+import { buildInstrumentCard } from "./instrumentCard";
+import {
+  openSamplePicker,
+  type SamplePickerHandle,
+  type SamplePickerOptions,
+} from "./samplePickerModal";
 import {
   createSampleLoader,
   createToolLaunchView,
   make,
-  type SampleLoader,
 } from "./toolLaunchView";
 
 export interface HomeViewOptions {
@@ -33,17 +38,6 @@ export interface HomeView {
 
 const WORKBENCH_FORMATS = "FITS, ECSV, CSV, TSV, PARQUET, VOTABLE, GEOTIFF, HDF5, NETCDF";
 
-const CARD_NAMES: Record<ToolId, string> = {
-  fits: "FITS",
-  geotiff: "GeoTIFF",
-  ecsv: "ECSV",
-  csv: "CSV / TSV",
-  parquet: "Parquet",
-  votable: "VOTable",
-  hdf5: "HDF5",
-  netcdf: "NetCDF",
-};
-
 const INSTRUMENT_GROUPS: ReadonlyArray<{
   title: string;
   ids: readonly ToolId[];
@@ -52,60 +46,6 @@ const INSTRUMENT_GROUPS: ReadonlyArray<{
   { title: "TABULAR CATALOGS", ids: ["ecsv", "csv", "parquet", "votable"] },
   { title: "HIERARCHICAL & ARRAYS", ids: ["hdf5", "netcdf"] },
 ];
-
-function buildInstrumentCard(
-  tool: ToolSpec,
-  number: number,
-  loader: SampleLoader,
-  onNavigate: (hash: string) => void,
-): HTMLElement {
-  const card = make("article", "instrument-card");
-  card.dataset.toolId = tool.id;
-  card.tabIndex = 0;
-  card.addEventListener("click", () => onNavigate(tool.route));
-  card.addEventListener("keydown", (event) => {
-    if (event.target !== card || (event.key !== "Enter" && event.key !== " ")) return;
-    event.preventDefault();
-    onNavigate(tool.route);
-  });
-
-  const head = make("div", "instrument-card-head");
-  const index = make("span", "instrument-number", String(number).padStart(2, "0"));
-  const title = make("h3", "instrument-title", CARD_NAMES[tool.id]);
-  head.append(index, document.createTextNode(" "), title);
-
-  const extensions = make("p", "instrument-extensions", tool.accept.split(",").join(" "));
-  const tagline = make("p", "instrument-tagline", tool.tagline);
-  tagline.title = tool.tagline;
-
-  const foot = make("div", "instrument-card-foot");
-  const route = make("span", "instrument-route", tool.route);
-  const actions = make("div", "instrument-actions");
-
-  const sample = tool.samples.find((item) => item.fileName === tool.sample) ?? tool.samples[0];
-  const sampleButton = make("button", "instrument-sample-btn", "[Sample]");
-  sampleButton.type = "button";
-  sampleButton.title = `Load sample: ${tool.sampleLabel} (${tool.sample})`;
-  sampleButton.setAttribute("aria-label", `Load ${tool.sampleLabel} sample for ${tool.title}`);
-  sampleButton.addEventListener("click", (event) => {
-    event.stopPropagation();
-    loader.load(sample);
-  });
-  loader.register(sampleButton);
-
-  const launchButton = make("button", "instrument-launch-btn", "LAUNCH →");
-  launchButton.type = "button";
-  launchButton.setAttribute("aria-label", `Launch ${tool.title}`);
-  launchButton.addEventListener("click", (event) => {
-    event.stopPropagation();
-    onNavigate(tool.route);
-  });
-  actions.append(sampleButton, launchButton);
-  foot.append(route, actions);
-
-  card.append(head, extensions, tagline, foot);
-  return card;
-}
 
 function createWorkbench(
   options: HomeViewOptions,
@@ -194,6 +134,14 @@ function createDashboard(
   const loader = createSampleLoader(options.onOpenFile, sampleStatus, sampleError);
   cleanups.push(() => loader.dispose());
 
+  let activePicker: SamplePickerHandle | null = null;
+  const onOpenPicker = (pickerOptions: SamplePickerOptions): SamplePickerHandle => {
+    activePicker?.close();
+    activePicker = openSamplePicker(pickerOptions);
+    return activePicker;
+  };
+  cleanups.push(() => activePicker?.close());
+
   instruments.appendChild(head);
   INSTRUMENT_GROUPS.forEach((group, groupIndex) => {
     const section = make("section", "instrument-group");
@@ -204,7 +152,13 @@ function createDashboard(
     for (const id of group.ids) {
       const tool = getToolById(id);
       const number = TOOLS.findIndex((candidate) => candidate.id === id) + 1;
-      grid.appendChild(buildInstrumentCard(tool, number, loader, options.onNavigate));
+      grid.appendChild(buildInstrumentCard({
+        tool,
+        number,
+        loader,
+        onNavigate: options.onNavigate,
+        onOpenPicker,
+      }));
     }
     section.append(groupTitle, grid);
     instruments.appendChild(section);

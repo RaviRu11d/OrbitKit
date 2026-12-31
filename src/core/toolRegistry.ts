@@ -18,6 +18,8 @@ export interface SampleSpec {
   fileName: string;
   url: string;
   mimeType: string;
+  /** Exact byte length of the bundled file, used by the sample picker. */
+  sizeBytes: number;
 }
 
 export interface ToolSpec {
@@ -57,6 +59,7 @@ export const TOOLS: readonly ToolSpec[] = [
         fileName: "starfield_wcs.fits",
         url: "./samples/starfield_wcs.fits",
         mimeType: "application/fits",
+        sizeBytes: 20160,
       },
       {
         id: "kepler-lightcurve",
@@ -65,6 +68,7 @@ export const TOOLS: readonly ToolSpec[] = [
         fileName: "kepler_lightcurve.fits",
         url: "./samples/kepler_lightcurve.fits",
         mimeType: "application/fits",
+        sizeBytes: 17280,
       },
     ],
   },
@@ -86,6 +90,7 @@ export const TOOLS: readonly ToolSpec[] = [
         fileName: "crater_dem.tif",
         url: "./samples/crater_dem.tif",
         mimeType: "image/tiff",
+        sizeBytes: 6208,
       },
     ],
   },
@@ -107,6 +112,7 @@ export const TOOLS: readonly ToolSpec[] = [
         fileName: "asteroid_taxonomy.ecsv",
         url: "./samples/asteroid_taxonomy.ecsv",
         mimeType: "text/x-ecsv",
+        sizeBytes: 2103,
       },
     ],
   },
@@ -128,6 +134,7 @@ export const TOOLS: readonly ToolSpec[] = [
         fileName: "gaia_catalog.csv",
         url: "./samples/gaia_catalog.csv",
         mimeType: "text/csv",
+        sizeBytes: 2204,
       },
     ],
   },
@@ -149,6 +156,7 @@ export const TOOLS: readonly ToolSpec[] = [
         fileName: "gaia_nearby.parquet",
         url: "./samples/gaia_nearby.parquet",
         mimeType: "application/vnd.apache.parquet",
+        sizeBytes: 3450,
       },
     ],
   },
@@ -170,6 +178,7 @@ export const TOOLS: readonly ToolSpec[] = [
         fileName: "vizier_clusters.vot",
         url: "./samples/vizier_clusters.vot",
         mimeType: "application/xml",
+        sizeBytes: 7221,
       },
     ],
   },
@@ -191,6 +200,7 @@ export const TOOLS: readonly ToolSpec[] = [
         fileName: "solar_cube.h5",
         url: "./samples/solar_cube.h5",
         mimeType: "application/x-hdf5",
+        sizeBytes: 14016,
       },
     ],
   },
@@ -212,6 +222,7 @@ export const TOOLS: readonly ToolSpec[] = [
         fileName: "classic.nc",
         url: "./samples/classic.nc",
         mimeType: "application/x-netcdf",
+        sizeBytes: 720,
       },
     ],
   },
