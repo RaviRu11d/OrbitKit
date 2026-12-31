@@ -14,6 +14,7 @@ import { createHomeView, installWindowFileDrop, type HomeView } from './viewers/
 import { createTabBar } from './viewers/tabBar';
 import { initThemeToggle } from './core/theme';
 import { createShellExtras } from './core/shellExtras';
+import { initPaneLayout } from './core/paneLayout';
 import { registerSW } from 'virtual:pwa-register';
 
 interface Layout {
@@ -62,6 +63,7 @@ function getElements(): Layout {
 }
 
 const layout = getElements();
+const paneLayout = initPaneLayout();
 const panes: TabHostPanes = {
   viewer: layout.viewer,
   list: layout.fileTree,
@@ -260,7 +262,7 @@ function main(): void {
     errorBanner: layout.errorBanner, errorDismiss: layout.errorDismiss,
     paletteButton: layout.paletteTrigger, themeToggle: layout.themeToggle,
     openFile: (file) => { void openFile(file); }, openPicker,
-    navigate, activateTab, closeTab,
+    navigate, activateTab, closeTab, paneLayout,
     getTabs: () => model.tabs(), getActiveTabId: () => model.activeId(),
   });
   layout.errorDismiss.addEventListener('click', () => {

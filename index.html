@@ -39,6 +39,9 @@
         <div class=pane-header>
           <h2 class=pane-title>Files</h2>
           <button id=dashboard-button class=dashboard-btn type=button hidden>← Dashboard</button>
+          <button id=collapse-files-button class=pane-collapse-btn type=button aria-label="Collapse Files sidebar" aria-expanded=true aria-controls=tree-pane aria-keyshortcuts="[" title="Collapse Files sidebar">
+            <span class=pane-collapse-icon aria-hidden=true>‹</span>
+          </button>
         </div>
         <div class=pane-toolbar>
           <button id=file-picker type=button>Open file…</button>
@@ -48,15 +51,28 @@
           <p class=placeholder>Drop a file to browse its structure.</p>
         </div>
       </aside>
+      <div id=left-pane-splitter class=pane-splitter role=separator aria-orientation=vertical aria-label="Resize Files sidebar" aria-controls=tree-pane aria-valuemin=180 aria-valuemax=420 aria-valuenow=260 tabindex=0></div>
       <main id=viewer-pane class=pane>
-        <h2 class=pane-title>Viewer</h2>
+        <div class="pane-header viewer-pane-header">
+          <button id=restore-files-button class=pane-restore-btn type=button aria-label="Show Files sidebar" aria-expanded=false aria-controls=tree-pane aria-keyshortcuts="[" title="Expand Files sidebar" hidden>
+            <span class=pane-restore-icon aria-hidden=true>›</span>
+          </button>
+          <h2 class=pane-title>Viewer</h2>
+          <button id=restore-metadata-button class="pane-restore-btn is-right" type=button aria-label="Show Metadata sidebar" aria-expanded=false aria-controls=metadata-pane aria-keyshortcuts="]" title="Expand Metadata sidebar" hidden>
+            <span class=pane-restore-icon aria-hidden=true>‹</span>
+          </button>
+        </div>
         <div id=viewer class=pane-body>
           <p class=placeholder>No data loaded.</p>
         </div>
       </main>
+      <div id=right-pane-splitter class=pane-splitter role=separator aria-orientation=vertical aria-label="Resize Metadata sidebar" aria-controls=metadata-pane aria-valuemin=220 aria-valuemax=460 aria-valuenow=320 tabindex=0></div>
       <aside id=metadata-pane class=pane>
         <div class=pane-header>
           <h2 class=pane-title>Metadata</h2>
+          <button id=collapse-metadata-button class=pane-collapse-btn type=button aria-label="Collapse Metadata sidebar" aria-expanded=true aria-controls=metadata-pane aria-keyshortcuts="]" title="Collapse Metadata sidebar">
+            <span class=pane-collapse-icon aria-hidden=true>›</span>
+          </button>
         </div>
         <div id=file-info></div>
         <div id=metadata-cards class=pane-body>

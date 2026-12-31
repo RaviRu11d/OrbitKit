@@ -12,6 +12,7 @@ import {
   decodeViewStateHash, encodeViewStateHash,
   type OrbitKitViewState, type ViewRoute, type ViewTheme,
 } from "../utils/viewState";
+import type { PaneLayoutCommands } from "./paneLayout";
 
 export interface ShellExtrasOptions {
   errorBanner: HTMLElement; errorDismiss: HTMLButtonElement;
@@ -19,6 +20,7 @@ export interface ShellExtrasOptions {
   openFile(file: File): void | Promise<void>; openPicker(tool: ToolSpec | null): void;
   navigate(hash: string): void; getTabs(): readonly TabRecord[];
   getActiveTabId(): string | null; activateTab(id: string): void; closeTab(id: string): void;
+  paneLayout?: PaneLayoutCommands;
 }
 
 export interface ShellExtras {
@@ -168,6 +170,10 @@ export function createShellExtras(options: ShellExtrasOptions): ShellExtras {
     showToast(ok ? "Shareable view-state link copied" : "Could not copy shareable link");
   }
 
+  function runLayoutCommand(run: () => void): void {
+    if (!document.body.classList.contains("is-dashboard")) run();
+  }
+
   function buildCommands(): CommandItem[] {
     const commands: CommandItem[] = [
       { id: "nav-dashboard", label: "Go to Dashboard", category: "Navigation", keywords: "home start", run: () => options.navigate("#/") },
@@ -208,6 +214,9 @@ export function createShellExtras(options: ShellExtrasOptions): ShellExtras {
     }
     const nextTheme = getCurrentTheme() === "dark" ? "Light" : "Dark";
     commands.push(
+      { id: "toggle-files-sidebar", label: "Toggle Files Sidebar", category: "Appearance & Tools", keywords: "sidebar pane files layout collapse resize", run: () => runLayoutCommand(() => options.paneLayout?.toggle("left")) },
+      { id: "toggle-metadata-sidebar", label: "Toggle Metadata Sidebar", category: "Appearance & Tools", keywords: "sidebar pane metadata layout collapse resize", run: () => runLayoutCommand(() => options.paneLayout?.toggle("right")) },
+      { id: "reset-workspace-layout", label: "Reset Workspace Layout", category: "Appearance & Tools", keywords: "sidebar pane layout reset widths workspace restore", run: () => runLayoutCommand(() => options.paneLayout?.resetAll()) },
       { id: "toggle-theme", label: `Toggle ${nextTheme} theme`, category: "Appearance & Tools", keywords: "theme dark light appearance color", run: () => options.themeToggle.click() },
       { id: "open-diagnostics", label: "Open Diagnostics (\"Why won't it open?\")", category: "Appearance & Tools", keywords: "diagnostics troubleshooting error bug report", run: () => openDiagnostics() },
       { id: "copy-link", label: "Copy shareable view-state link", category: "Appearance & Tools", keywords: "share url link view state", run: () => { void copyShareLink(); } },

@@ -3674,3 +3674,158 @@ body.is-dashboard #viewer { padding: 0; overflow: auto; }
   margin-top: 0;
   padding-top: 0;
 }
+/* Task 5.4: collapsible and resizable workspace sidebars (LF-only) */
+#app {
+  --pane-left-width: 260px;
+  --pane-right-width: 320px;
+  --pane-splitter-size: 6px;
+  --pane-control-bg: #14171b;
+  --pane-control-border: #23262c;
+  --pane-control-fg: #858890;
+  --pane-control-hover-bg: #1b1f25;
+  --pane-splitter-gap: #0b0c0e;
+  --pane-hairline: #23262c;
+  --pane-accent: #d4882a;
+  grid-template-columns: var(--pane-left-width) var(--pane-splitter-size) minmax(0, 1fr) var(--pane-splitter-size) var(--pane-right-width);
+}
+:root[data-theme="light"] #app {
+  --pane-control-bg: #f3f0ea;
+  --pane-control-border: #beb7a8;
+  --pane-control-fg: #69645a;
+  --pane-control-hover-bg: #eae7e0;
+  --pane-splitter-gap: #e2ded5;
+  --pane-hairline: #cfc9bc;
+  --pane-accent: #a65d17;
+}
+#tree-pane { grid-column: 1; grid-row: 2; border-right: 0; }
+#left-pane-splitter { grid-column: 2; }
+#viewer-pane { grid-column: 3; grid-row: 2; }
+#right-pane-splitter { grid-column: 4; }
+#metadata-pane { grid-column: 5; grid-row: 2; border-left: 0; }
+.pane-splitter {
+  position: relative;
+  grid-row: 2;
+  min-width: 0;
+  min-height: 0;
+  background: var(--pane-splitter-gap);
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.pane-splitter::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%);
+  background: var(--pane-hairline);
+  transition: background-color 120ms ease, width 120ms ease;
+}
+.pane-splitter:hover::before,
+.pane-splitter:focus-visible::before,
+.pane-splitter.is-dragging::before {
+  width: 2px;
+  background: var(--pane-accent);
+}
+.pane-splitter:focus-visible {
+  outline: 1px solid var(--pane-accent);
+  outline-offset: -1px;
+}
+body.is-resizing-pane,
+body.is-resizing-pane * {
+  user-select: none;
+  cursor: col-resize !important;
+}
+#app.is-left-collapsed {
+  grid-template-columns: 0 0 minmax(0, 1fr) var(--pane-splitter-size) var(--pane-right-width);
+}
+#app.is-right-collapsed {
+  grid-template-columns: var(--pane-left-width) var(--pane-splitter-size) minmax(0, 1fr) 0 0;
+}
+#app.is-left-collapsed.is-right-collapsed {
+  grid-template-columns: 0 0 minmax(0, 1fr) 0 0;
+}
+#app.is-left-collapsed #tree-pane,
+#app.is-left-collapsed #left-pane-splitter,
+#app.is-right-collapsed #metadata-pane,
+#app.is-right-collapsed #right-pane-splitter {
+  display: none;
+}
+.pane-header { min-height: 36px; }
+.pane-header .pane-title { line-height: 1.25; }
+.pane-collapse-btn,
+.pane-restore-btn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--pane-control-border);
+  border-radius: 2px;
+  background: var(--pane-control-bg);
+  color: var(--pane-control-fg);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 120ms ease, color 120ms ease, background-color 120ms ease;
+}
+.pane-collapse-icon,
+.pane-restore-icon { font-size: 14px; line-height: 1; }
+.pane-restore-btn:first-child { margin-left: 8px; }
+.pane-collapse-btn:hover,
+.pane-collapse-btn:focus-visible,
+.pane-restore-btn:hover,
+.pane-restore-btn:focus-visible {
+  border-color: var(--pane-accent);
+  color: var(--pane-accent);
+  background: var(--pane-control-hover-bg);
+}
+.pane-collapse-btn:focus-visible,
+.pane-restore-btn:focus-visible {
+  outline: 1px solid var(--pane-accent);
+  outline-offset: 1px;
+}
+.pane-collapse-btn[hidden],
+.pane-restore-btn[hidden] { display: none; }
+body.is-dashboard #app,
+body.is-dashboard #app.is-left-collapsed,
+body.is-dashboard #app.is-right-collapsed,
+body.is-dashboard #app.is-left-collapsed.is-right-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+body.is-dashboard #tree-pane,
+body.is-dashboard #metadata-pane,
+body.is-dashboard .pane-splitter,
+body.is-dashboard #viewer-pane > .viewer-pane-header {
+  display: none;
+}
+body.is-dashboard #viewer-pane {
+  grid-column: 1;
+  grid-row: 2;
+}
+@media (max-width: 900px) {
+  body:not(.is-dashboard) #app {
+    display: flex;
+    flex-direction: column;
+    grid-template-columns: none;
+  }
+  body:not(.is-dashboard) #workspace-top { flex: 0 0 auto; }
+  body:not(.is-dashboard) #tree-pane,
+  body:not(.is-dashboard) #metadata-pane {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: 28vh;
+    border: 0;
+  }
+  body:not(.is-dashboard) #tree-pane { border-bottom: 1px solid var(--pane-hairline); }
+  body:not(.is-dashboard) #metadata-pane { border-top: 1px solid var(--pane-hairline); }
+  body:not(.is-dashboard) #viewer-pane {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  body:not(.is-dashboard) .pane-splitter { display: none; }
+}
