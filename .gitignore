@@ -7,7 +7,7 @@ coverage/
 .vite/
 
 # Local planning, agent rules & scratch
-docs/
+docs/*.md
 .clinerules
 scratch/
 *.log
